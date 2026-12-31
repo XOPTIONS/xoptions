@@ -1,0 +1,28 @@
+# XOPTIONS
+
+The first options layer on X Layer: calls and puts on OKB, fully collateralized in one contract, settled by delivery.
+
+Site: %%SITE%%
+Docs: %%SITE%%/docs.html
+API: %%SITE%%/api/v1/health
+Source: %%SITE%%/source/
+%%LINKS%%
+## What it does
+
+- A writer locks the whole collateral in the contract: OKB for a call, dollars (USD₮0 or USDT on X Layer) for a put.
+- A buyer pays the premium, which goes straight to the writer's wallet in the same transaction.
+- Until expiry the holder may exercise: a call pays the strike in dollars and receives the OKB, a put sends the OKB and receives the dollars.
+- After expiry the writer takes back unused collateral.
+- The contract has no owner, no fee, no pause, no upgrade and no price feed.
+
+## What it does not do
+
+- No audit.
+- No order book, no partial fill, no margin, no automatic exercise.
+- The server holds no key and sends no transaction. Every transaction is signed by the user's own wallet.
+- The model premium (Black-Scholes, OKX spot, 30 daily closes) is a reference. The contract never reads it.
+
+## API (read-only, no key)
+
+GET /api/v1/health, /api/v1/market, /api/v1/quote?type=call&strike=100&days=7, /api/v1/options, /api/v1/options/{id}, /api/v1/cover, /api/v1/wallet?address=, /api/v1/contract
+%%CONTRACT%%

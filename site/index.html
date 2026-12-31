@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>XOPTIONS · The first options layer on X Layer</title>
+<meta name="description" content="Write calls and puts on OKB, fully collateralized in one contract. The premium reaches the writer the moment a buyer takes the option. Settled on X Layer.">
+<meta property="og:title" content="XOPTIONS">
+<meta property="og:description" content="The first options layer on X Layer. Calls and puts on OKB, backed in full, settled by delivery.">
+<meta property="og:image" content="%%SITE%%/assets/share.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@200;300;400;500&family=Martian+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+<link rel="modulepreload" href="curve.js">
+<link rel="modulepreload" href="app.js">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <a class="brand" href="#top">XOPTIONS</a>
+  <nav class="links" aria-label="Sections">
+    <a id="nav-options" href="#write">Options</a>
+    <a href="#write" data-nav-kind="call">Calls</a>
+    <a href="#write" data-nav-kind="put">Puts</a>
+    <a class="chain-only" href="#positions">Positions</a>
+    <a class="keeper-only" href="#quantum">Quantum</a>
+    <a href="#mechanism">Settlement</a>
+    <a href="docs.html">Docs</a>
+  </nav>
+  <div class="right">
+    <button class="ca" id="ca" hidden type="button" aria-label="Copy the token address"><b>CA</b><span id="ca-short"></span></button>
+    <a class="ic" id="x-link" aria-label="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+    <a class="ic" id="gh-link" href="source/" aria-label="GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg></a>
+    <button class="bt wallet" id="wallet" type="button">Connect wallet</button>
+  </div>
+</header>
+
+<main>
+<section class="hero" aria-labelledby="title">
+  <div class="hero-text">
+    <h1 id="title">The first options layer on&nbsp;X&nbsp;Layer.</h1>
+    <p class="lead">Write calls and puts on OKB, fully collateralized in one contract. The premium reaches the writer in USDT the moment a buyer takes the option. Settled on X Layer.</p>
+    <div class="cta">
+      <a class="bt p" id="cta-buy" href="#write">Buy an option</a>
+      <a class="bt s" href="#write">Write an option</a>
+    </div>
+  </div>
+  <div class="stage">
+    <img id="hero-img" alt="" src="assets/wave-1344.webp" srcset="assets/wave-1344.webp 1344w, assets/wave-2688.webp 2688w" sizes="(max-width:900px) 190vw, 100vw" decoding="async">
+  </div>
+</section>
+
+<section class="band chain-only" id="markets" aria-labelledby="h-markets">
+  <div class="head">
+    <h2 id="h-markets">Options on offer</h2>
+    <p class="sub">Every line is an option somebody wrote and locked collateral for. Pick one to see what it pays.</p>
+  </div>
+  <div class="figs" id="figs">
+    <div><small>OKB</small><b id="f-spot">·</b><i id="f-spot-src"></i></div>
+    <div><small>Volatility, 30 days</small><b id="f-vol">·</b><i>yearly, from daily closes</i></div>
+    <div><small>On offer</small><b id="f-open">·</b><i id="f-held"></i></div>
+    <div><small>Locked in the contract</small><b id="f-locked">·</b><i id="f-locked2"></i></div>
+  </div>
+  <div class="desk">
+    <div class="book">
+      <div class="tabs" role="tablist" aria-label="Filter">
+        <button role="tab" aria-selected="true" data-filter="all" type="button">All</button>
+        <button role="tab" aria-selected="false" data-filter="call" type="button">Calls</button>
+        <button role="tab" aria-selected="false" data-filter="put" type="button">Puts</button>
+      </div>
+      <div class="table" role="table" aria-label="Options on offer">
+        <div class="tr th" role="row"><span role="columnheader">Option</span><span role="columnheader">Size</span><span role="columnheader">Strike</span><span role="columnheader">Expires</span><span role="columnheader">Premium</span><span role="columnheader">Model</span></div>
+        <div id="rows"></div>
+      </div>
+      <p class="empty" id="rows-empty" hidden>Nothing is on offer right now. <a href="#write">Write the first option.</a></p>
+    </div>
+    <aside class="ticket" id="ticket" aria-live="polite">
+      <canvas id="ticket-curve" aria-hidden="true"></canvas>
+      <div class="ticket-body" id="ticket-body">
+        <p class="hint">Pick an option on the left.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="band" id="write" aria-labelledby="h-write">
+  <div class="head">
+    <h2 id="h-write">Write an option</h2>
+    <p class="sub">You lock the collateral, you name the terms, you are paid the premium when somebody buys. The figures follow the market as you type.</p>
+  </div>
+  <div class="desk write">
+    <form class="form" id="form" autocomplete="off" novalidate>
+      <div class="seg" role="radiogroup" aria-label="Kind of option">
+        <button type="button" role="radio" aria-checked="true" data-kind="call">Call</button>
+        <button type="button" role="radio" aria-checked="false" data-kind="put">Put</button>
+      </div>
+      <label class="fld"><span>Size <i id="size-bal"></i></span>
+        <span class="in"><input id="size" inputmode="decimal" value="1" spellcheck="false" aria-describedby="size-err"><em>OKB</em></span>
+        <small class="err" id="size-err"></small></label>
+      <label class="fld"><span>Strike <i id="strike-note"></i></span>
+        <span class="in"><input id="strike" inputmode="decimal" spellcheck="false" aria-describedby="strike-err"><em>USD per OKB</em></span>
+        <small class="err" id="strike-err"></small></label>
+      <div class="chips" id="strike-chips" aria-label="Strike shortcuts"></div>
+      <div class="fld"><span>Expires <i id="expiry-note"></i></span>
+        <div class="chips" id="expiry-chips" role="radiogroup" aria-label="Expiry">
+          <button type="button" role="radio" aria-checked="false" data-days="1">1 day</button>
+          <button type="button" role="radio" aria-checked="false" data-days="3">3 days</button>
+          <button type="button" role="radio" aria-checked="true" data-days="7">7 days</button>
+          <button type="button" role="radio" aria-checked="false" data-days="14">14 days</button>
+          <button type="button" role="radio" aria-checked="false" data-days="30">30 days</button>
+        </div></div>
+      <label class="fld"><span>Premium you ask <i><button type="button" class="lnk" id="premium-reset">use the model</button></i></span>
+        <span class="in"><input id="premium" inputmode="decimal" spellcheck="false" aria-describedby="premium-err"><em><select id="dollar" aria-label="Paid in"></select></em></span>
+        <small class="err" id="premium-err"></small></label>
+      <button class="bt p wide" id="write-go" type="submit">Write this call</button>
+      <p class="status" id="write-status" role="status"></p>
+    </form>
+    <div class="view">
+      <canvas id="write-curve" aria-hidden="true"></canvas>
+      <div class="view-tags">
+        <span class="tag" id="wt-premium">You receive<b id="w-premium">·</b></span>
+        <span class="tag hot" id="wt-strike">Strike<b id="w-strike">·</b></span>
+      </div>
+      <dl class="facts">
+        <div><dt>You lock</dt><dd id="w-lock">·</dd></div>
+        <div><dt>Model premium</dt><dd id="w-model">·</dd></div>
+        <div><dt>Buyer is even at</dt><dd id="w-even">·</dd></div>
+        <div><dt>Premium over collateral</dt><dd id="w-yield">·</dd></div>
+      </dl>
+      <div class="outcomes">
+        <p id="w-out-a"></p>
+        <p id="w-out-b"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band chain-only" id="positions" aria-labelledby="h-positions">
+  <div class="head">
+    <h2 id="h-positions">Your options</h2>
+    <p class="sub">What this wallet wrote and what it holds, read from the contract.</p>
+  </div>
+  <div id="pos-gate" class="gate"><p>Connect a wallet to see its options.</p><button class="bt s" type="button" id="pos-connect">Connect wallet</button></div>
+  <div id="pos" hidden>
+    <div class="waiting" id="waiting" hidden></div>
+    <h3>Held by you</h3>
+    <div class="cards" id="held"></div>
+    <h3 class="keeper-only">Under a post-quantum key</h3>
+    <div class="cards keeper-only" id="guarded"></div>
+    <h3>Written by you</h3>
+    <div class="cards" id="written"></div>
+    <p class="status" id="pos-status" role="status"></p>
+  </div>
+</section>
+
+<section class="band keeper-only" id="quantum" aria-labelledby="h-quantum">
+  <div class="head">
+    <h2 id="h-quantum">Post-quantum keys</h2>
+    <p class="sub">An option you hold can rest behind a hash-based key instead of your wallet's key. X&nbsp;Layer checks that signature itself, in the keeper contract.</p>
+  </div>
+  <ol class="steps three">
+    <li><span>01</span><h3>Guard</h3><p>You hand a held option to the keeper and name the key that guards it. From then on your wallet's key cannot move it.</p></li>
+    <li><span>02</span><h3>Sign</h3><p>To take it out, this page signs the request with a Winternitz one-time key. Its strength rests on SHA-256 alone, the family of signatures built to outlast quantum computers.</p></li>
+    <li><span>03</span><h3>Release</h3><p>Any wallet may carry the request. The keeper checks the 67 values of the signature on the chain, hands the option to the address you signed for, and moves on to your next key.</p></li>
+  </ol>
+  <div class="pq">
+    <div class="pq-try">
+      <button class="bt s" type="button" id="pq-try">Sign one here and ask X Layer</button>
+      <p class="status" id="pq-try-status" role="status">A throwaway key is made in this tab, signs a message, and the keeper's own code on X Layer says whether it holds. No wallet needed.</p>
+    </div>
+    <dl class="pq-facts">
+      <div><dt>Keeper</dt><dd><a class="lnk" id="pq-address" target="_blank" rel="noopener"></a></dd></div>
+      <div><dt>Options under guard</dt><dd id="pq-count">0</dd></div>
+      <div><dt>What it covers</dt><dd>Who may take a guarded option out. The chain, the wallet that pays the gas and the writer's side keep their usual keys.</dd></div>
+    </dl>
+    <form class="pq-code" id="pq-code-form" autocomplete="off">
+      <label class="fld"><span>Recovery code <i>to use a key made on another device</i></span><span class="in"><input id="pq-code-in" type="text" inputmode="text" spellcheck="false" autocapitalize="off" placeholder="xoq1…"></span></label>
+      <button class="bt s" type="submit" id="pq-code-use">Use this code</button>
+      <button class="bt s" type="button" id="pq-show" hidden>Show this browser's code</button>
+      <p class="status" id="pq-code-status" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<section class="band" id="mechanism" aria-labelledby="h-mech">
+  <div class="head">
+    <h2 id="h-mech">Settlement</h2>
+    <p class="sub">Four moves, all in one contract on X Layer. No price feed is involved: an option is settled by handing over the asset at the strike.</p>
+  </div>
+  <ol class="steps">
+    <li><span>01</span><h3>Lock</h3><p>The writer locks what the option promises: OKB for a call, dollars for a put. The whole amount, from the first second.</p></li>
+    <li><span>02</span><h3>Buy</h3><p>A buyer pays the premium. It goes from their wallet to the writer's wallet in that same transaction.</p></li>
+    <li><span>03</span><h3>Exercise</h3><p>Until expiry the holder may use it: pay the strike and take the OKB, or deliver OKB and take the dollars.</p></li>
+    <li><span>04</span><h3>Expire</h3><p>If nobody exercised, the writer takes the collateral back after expiry and keeps the premium.</p></li>
+  </ol>
+</section>
+
+<section class="band" id="checks" aria-labelledby="h-checks">
+  <div class="head">
+    <h2 id="h-checks">Check it yourself</h2>
+    <p class="sub">Each line below is read by your browser at this instant, from the chain and from public sources, not from our server.</p>
+  </div>
+  <div class="checks" id="check-rows"></div>
+  <button class="bt s" id="check-again" type="button">Read again</button>
+</section>
+
+</main>
+
+<footer class="foot">
+  <span class="brand"><img src="assets/logo.png" alt="" width="36" height="36" loading="lazy">XOPTIONS</span>
+  <nav aria-label="Footer">
+    <a href="docs.html">Docs</a><a href="docs.html#api">API</a><a href="source/">Source</a><a id="x-foot" hidden>X</a><a id="gh-foot" hidden>GitHub</a><a id="contract-foot" hidden>Contract</a>
+  </nav>
+</footer>
+
+<dialog class="pick" id="pick" aria-labelledby="pick-title">
+  <h2 id="pick-title">Connect a wallet</h2>
+  <div id="pick-list"></div>
+  <button class="bt s" type="button" id="pick-close">Close</button>
+</dialog>
+<dialog class="pick pqd" id="pqd" aria-labelledby="pqd-title">
+  <h2 id="pqd-title">Your post-quantum key</h2>
+  <p>This code is the key. It was made in this browser and is kept in this browser only. Whoever has it can take your guarded options out; without it nobody can, you included.</p>
+  <code class="pqd-code" id="pqd-code"></code>
+  <button class="bt s" type="button" id="pqd-copy">Copy the code</button>
+  <label class="pqd-ok"><input type="checkbox" id="pqd-saved"> <span>I saved this code somewhere safe.</span></label>
+  <div class="pqd-row"><button class="bt s" type="button" id="pqd-cancel">Cancel</button><button class="bt p" type="button" id="pqd-go" disabled>Continue</button></div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

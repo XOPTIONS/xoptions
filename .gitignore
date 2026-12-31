@@ -1,0 +1,11 @@
+data/
+tools/
+apercu/
+variantes/
+node_modules/
+chain/cache/
+chain/artifacts/
+chain/dev.json
+.vercel/
+.env*
+chain/package-lock.json

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>XOPTIONS · Docs</title>
+<meta name="description" content="How XOPTIONS works: the contract, its functions, the API and its limits.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@200;300;400;500&family=Martian+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav down">
+  <a class="brand" href="./">XOPTIONS</a>
+  <nav class="links" aria-label="Sections">
+    <a href="#contract">Contract</a><a href="#functions">Functions</a><!--KEEPER--><a href="#keeper">Post-quantum</a><!--/KEEPER--><a href="#api">API</a><a href="#limits">Limits</a><a href="source/">Source</a>
+  </nav>
+  <a class="bt s" href="./">Open the app</a>
+</header>
+
+<main class="doc">
+<h1>Docs</h1>
+<p>XOPTIONS is one contract on X Layer and a small read-only API. This page says what each does, in the order you would need it.</p>
+
+<h2 id="contract">The contract</h2>
+<p>An option here is a right, not a bet. A call lets its holder buy OKB at the strike. A put lets its holder sell OKB at the strike. Whoever writes the option locks in the contract everything the option could ever cost them, before anybody can buy it:</p>
+<ul>
+<li>A call on 2 OKB locks 2 OKB.</li>
+<li>A put on 2 OKB at 80 locks 160 dollars.</li>
+</ul>
+<p>The buyer pays the premium once. It goes from the buyer's wallet to the writer's wallet in the same transaction: the contract never holds it. Until the expiry the holder may exercise at any moment. After the expiry the writer takes back whatever was not used.</p>
+<p>Settlement is by delivery. Exercising a call means paying the strike in dollars and receiving the OKB. Exercising a put means sending the OKB and receiving the dollars. Because the assets themselves change hands, the contract needs no price feed, and nobody can settle an option at a wrong price.</p>
+<p>The contract has no owner, no fee, no pause and no upgrade path. Nobody, including us, can move collateral except by the rules below. It accepts two dollar tokens, fixed when it was deployed: USD₮0 and USDT on X Layer.</p>
+<p id="where">What code X Layer holds for this contract is read from the chain by your own browser, in the <a href="./#checks">Check it yourself</a> section of the app.</p>
+
+<h2 id="functions">Functions</h2>
+<p>Amounts of OKB have 18 decimals. Strikes and premiums are in the dollar token's own units (6 decimals): a strike is dollars per 1 OKB, a premium is for the whole option.</p>
+<table>
+<tr><th>Function</th><th>Who</th><th>What it does</th></tr>
+<tr><td><code>writeCall(quote, strike, expiry, premium)</code></td><td>Writer</td><td>Locks the OKB sent with the call as collateral and puts the option on offer. The size is the OKB sent.</td></tr>
+<tr><td><code>writePut(quote, size, strike, expiry, premium)</code></td><td>Writer</td><td>Locks <code>size × strike</code> dollars (approve them first) and puts the option on offer.</td></tr>
+<tr><td><code>buy(id)</code></td><td>Buyer</td><td>Pays the premium to the writer and becomes the holder. Approve the premium first.</td></tr>
+<tr><td><code>exercise(id)</code></td><td>Holder</td><td>Before expiry. Call: pays <code>size × strike</code> dollars to the writer, receives the OKB. Put: sends the OKB, receives the dollars.</td></tr>
+<tr><td><code>cancel(id)</code></td><td>Writer</td><td>Takes an unsold option off the market, at any time, and returns the collateral.</td></tr>
+<tr><td><code>reclaim(id)</code></td><td>Writer</td><td>After expiry, returns the collateral of an option that was sold and not exercised.</td></tr>
+<tr><td><code>hand(id, to)</code></td><td>Holder</td><td>Gives the option to another address.</td></tr>
+<tr><td><code>withdraw(asset)</code></td><td>Anyone</td><td>Collects what the contract kept for you (see below).</td></tr>
+</table>
+<p>Read functions: <code>count()</code>, <code>get(id)</code>, <code>page(from, n)</code>, <code>cost(size, strike)</code>, <code>cover(asset)</code> which returns what the contract holds of an asset and what it owes, <code>owed(asset, account)</code>, <code>quoteA()</code>, <code>quoteB()</code>.</p>
+<h3>A writer cannot block an exercise</h3>
+<p>When a holder exercises, the writer is paid in the same transaction. If the writer's address refuses the payment (a contract that rejects OKB, an address a dollar token has blocked), the payment is kept in the contract under the writer's name and the exercise still goes through. The writer collects it later with <code>withdraw</code>.</p>
+<h3>Rules the contract enforces</h3>
+<ul>
+<li>Expiry is in the future and at most 365 days away.</li>
+<li>Strike, size and premium are above zero.</li>
+<li>A writer cannot buy their own option.</li>
+<li>An option can be exercised once, only by its holder, only until its expiry.</li>
+<li>A dollar token that takes a cut on transfer is refused: the contract checks that it received exactly what it asked for.</li>
+<li>For every asset, what the contract holds is at least what open options and kept payments add up to. <code>cover(asset)</code> gives both figures.</li>
+</ul>
+
+<!--KEEPER-->
+<h2 id="keeper">The post-quantum keeper</h2>
+<p>A second contract, <code>QuantumKeeper</code>, holds options behind a hash-based key instead of a wallet's key. It is bound to the options contract at deployment and has no owner, no fee and no upgrade. Address: <code class="keeper-at"></code></p>
+<p>The key is a Winternitz one-time signature over SHA-256: 67 chains of 16 steps, a signature of 67 values of 32 bytes, a public key of 32 bytes. Its security rests on the hash function alone, which is why this family of signatures is called post-quantum. The keeper checks the signature itself, on the chain.</p>
+<table>
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td><code>open(key)</code></td><td>Opens an account guarded by a one-time public key. Anybody may; it holds nothing yet.</td></tr>
+<tr><td><code>expect(option, account)</code></td><td>The holder of an option names the account that will guard it, then calls <code>hand(option, keeper)</code> on the options contract.</td></tr>
+<tr><td><code>release(option, to, next, signature)</code></td><td>Hands a guarded option to <code>to</code>. Anybody may send it: what counts is the signature, made with the account's current key over this exact request. The key is then spent and <code>next</code> replaces it.</td></tr>
+<tr><td><code>verify(key, message, signature)</code></td><td>Checks a signature. A pure function: anybody can ask the chain.</td></tr>
+<tr><td><code>account(id)</code>, <code>guard(option)</code>, <code>digest(…)</code></td><td>An account's current key and how many it has used; whether an option is under guard; what a release signs.</td></tr>
+</table>
+<p>A release signs the chain, the keeper's address, the account, the number of the key, the option, the receiver and the next key. A signature made for one of them is worth nothing for another, so the wallet that carries the transaction cannot change where the option goes.</p>
+<h3>The key and its recovery code</h3>
+<p>The key is made in the browser from 32 random bytes, shown once as a recovery code starting with <code>xoq1</code>, and kept in that browser. One code gives as many one-time keys as needed: key number <i>n</i> signs the account's <i>n</i>-th release and is never used again. The page writes down what a key signed before it signs, and refuses to sign anything else with it.</p>
+<h3>What it covers, and what it does not</h3>
+<ul>
+<li>It covers who may take a guarded option out of the keeper: without the recovery code nobody can, the wallet that put it there included.</li>
+<li>It does not change X Layer: the chain, the wallet that pays the gas, the writer's side of an option and the collateral keep the chain's usual signatures.</li>
+<li>To exercise, an option is first released to a wallet. Nothing exercises it from inside the keeper.</li>
+<li>An option handed to the keeper without <code>expect</code> first cannot be released by anybody. The page always does both steps.</li>
+<li>Whoever has the recovery code can release. Lose it and the options under it stay where they are.</li>
+<li>The keeper has not been audited.</li>
+</ul>
+<!--/KEEPER-->
+
+<h2 id="api">The API</h2>
+<p>Read-only, no key, JSON. It reads the chain and public price sources and holds no key. Base address:</p>
+<pre><code class="base"></code></pre>
+<table>
+<tr><th>Route</th><th>What it returns</th></tr>
+<tr><td><code>GET /v1/health</code></td><td>What runs at this instant: chain head, contract, book, collateral, OKB price.</td></tr>
+<tr><td><code>GET /v1/market</code></td><td>OKB spot, its last month of daily closes and the yearly volatility they give.</td></tr>
+<tr><td><code>GET /v1/quote</code></td><td>A model premium. Query: <code>type</code> (call or put), <code>strike</code>, <code>days</code> or <code>expiry</code>, <code>size</code>, <code>vol</code> (optional).</td></tr>
+<tr><td><code>GET /v1/options</code></td><td>Every option in the contract. Filters: <code>state</code>, <code>type</code>, <code>writer</code>, <code>holder</code>.</td></tr>
+<tr><td><code>GET /v1/options/{id}</code></td><td>One option: terms, collateral, what exercising sends and receives, the model's view.</td></tr>
+<tr><td><code>GET /v1/cover</code></td><td>For each asset, what the contract holds and what it owes.</td></tr>
+<tr><td><code>GET /v1/wallet?address=</code></td><td>A wallet's balances, its approvals to the contract and what the contract keeps for it.</td></tr>
+<tr><td><code>GET /v1/contract</code></td><td>Address, code size against the published source, the two dollar tokens.</td></tr>
+<!--KEEPER--><tr><td><code>GET /v1/keeper</code></td><td>The keeper: address, code against the published source, the signature it checks, the options it guards.</td></tr>
+<tr><td><code>GET /v1/keeper/account?id=</code></td><td>One keeper account: its current one-time key and how many it has used.</td></tr><!--/KEEPER-->
+</table>
+<p>The routes that read the contract answer 404 <code>no-contract</code> while no contract address is set. Errors have one shape: <code>{"error":{"code":"…","message":"…"}}</code>. Limit: 240 requests a minute per address.</p>
+<pre><code>curl "<span class="base"></span>/v1/quote?type=call&amp;strike=100&amp;days=7"</code></pre>
+
+<h3>The model premium</h3>
+<p>The premium shown as "model" is a Black-Scholes price with no interest rate, fed with the OKB spot price from OKX and the volatility of the last 30 daily closes. It is a reference to compare an asking price with, nothing more: the writer sets the premium, and the contract never looks at the model.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The contract has not been audited. The source and its tests are published under <a href="source/">Source</a>.</li>
+<li>One option has one buyer. There is no order book, no partial fill and no margin: every option is backed in full.</li>
+<li>An option is not a token. It can be handed to another address, not listed on an exchange.</li>
+<li>Nothing exercises an option for you. An option in the money that its holder forgets expires like any other.</li>
+<li>The dollar tokens are other people's contracts. Their issuers can freeze an address; the contract then keeps that address's payments until it can receive them.</li>
+<li>The model premium depends on one price source and thirty days of history.</li>
+<li>Options can lose the whole premium for a buyer, and a writer can end up selling OKB below the market or buying it above. Nothing here is advice.</li>
+</ul>
+</main>
+
+<footer class="foot">
+  <span class="brand">XOPTIONS</span>
+  <nav aria-label="Footer"><a href="./">App</a><a href="source/">Source</a></nav>
+</footer>
+<script>
+for (const el of document.querySelectorAll(".base")) el.textContent = location.origin + location.pathname.replace(/[^/]*$/, "") + "api";
+</script>
+</body>
+</html>

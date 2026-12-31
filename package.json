@@ -1,0 +1,14 @@
+{
+  "name": "xoptions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "XOPTIONS: fully collateralized calls and puts on OKB, on X Layer.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node api/serve.mjs",
+    "check:live": "node scripts/check-live.mjs",
+    "stress:live": "node scripts/stress-live.mjs"
+  }
+}
