@@ -47,7 +47,7 @@ const SOURCES = [
   "chain/contracts/OptionsLayer.sol", "chain/contracts/QuantumKeeper.sol", "chain/contracts/test/Mocks.sol", "chain/test/options.test.js", "chain/test/keeper.test.js", "chain/scripts/deploy-keeper.mjs", "chain/hardhat.config.js", "chain/package.json", "chain/scripts/export.js", "chain/scripts/dev.js", "chain/scripts/deploy-xlayer.mjs",
   "core/abi.mjs", "core/codec.mjs", "core/pricing.mjs", "core/network.mjs", "core/deployment.mjs", "core/bytecode.mjs", "core/sha256.mjs", "core/wots.mjs", "core/keeper.mjs", "core/keeper-abi.mjs", "core/keeper-deployment.mjs",
   "api/lib/app.mjs", "api/lib/book.mjs", "api/lib/keeper.mjs", "api/lib/market.mjs", "api/lib/rpc.mjs", "api/serve.mjs", "api/hosted.mjs",
-  "site/app.js", "site/curve.js", "test/core.test.mjs", "test/api.test.mjs", "test/wots.test.mjs", "scripts/check-live.mjs", "scripts/stress-live.mjs",
+  "site/app.js", "site/curve.js", "test/core.test.mjs", "test/api.test.mjs", "test/wots.test.mjs", "scripts/check-live.mjs", "scripts/stress-live.mjs", "scripts/set-ca.mjs",
 ].filter((f) => fs.existsSync(at(...f.split("/"))));
 for (const f of SOURCES) copy(f, "public/source/" + f + ".txt");
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));

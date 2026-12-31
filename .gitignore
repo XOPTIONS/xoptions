@@ -9,3 +9,4 @@ chain/dev.json
 .vercel/
 .env*
 chain/package-lock.json
+launch/

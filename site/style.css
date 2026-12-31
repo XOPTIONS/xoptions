@@ -16,6 +16,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 [hidden]{display:none!important}
 html:not([data-chain]) .chain-only{display:none!important}
 html:not([data-keeper]) .keeper-only{display:none!important}
+@media (min-width:901px) and (max-width:1000px){html[data-keeper] .links{gap:14px}}
 
 /* ---- bar */
 .nav{position:fixed;inset:0 0 auto 0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px var(--pad);transition:background .25s,padding .25s}
