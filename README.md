@@ -6,8 +6,8 @@ Site: https://www.xoptions-xeno.com · Docs: https://www.xoptions-xeno.com/docs.
 
 ## The contract
 
-`chain/contracts/OptionsLayer.sol`, for X Layer (chain 196). Its address is in `core/deployment.mjs`
-and at `/api/v1/contract` once it is deployed.
+`chain/contracts/OptionsLayer.sol`, on X Layer (chain 196) at `0x820246095cbE54571758270513059AD5ca409D36`
+(block 79969131). The address is also in `core/deployment.mjs` and at `/api/v1/contract`.
 
 - A writer locks the whole collateral: OKB for a call, dollars (USD₮0 or USDT) for a put.
 - A buyer pays the premium, which goes to the writer in the same transaction. The writer names it in OKB
@@ -21,7 +21,7 @@ Anyone can check that the code at the address is what this source produces: the 
 
 ## The post-quantum keeper
 
-`chain/contracts/QuantumKeeper.sol` holds options behind a hash-based key instead of a wallet's key.
+`chain/contracts/QuantumKeeper.sol`, on X Layer at `0x34AadFF85cfD5120C5A615Fa99fCB2141fec8A7f`, holds options behind a hash-based key instead of a wallet's key.
 
 - The holder of an option names a keeper account, then hands the option to the keeper.
 - Taking it out needs a Winternitz one-time signature over SHA-256 (67 values of 32 bytes), checked by the keeper itself, on the chain. Any wallet may carry the request; the signature fixes the receiver.

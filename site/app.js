@@ -795,7 +795,7 @@ async function start() {
   if (c.contract) ticketChart = panel($("ticket-chart"), { side: "buyer" });
   writeChart = panel($("write-chart"), { side: "writer" });
 
-  heroFilm();
+  if (st.cfg.film) heroFilm();
   const scrolled = () => document.querySelector(".nav").classList.toggle("down", scrollY > 24);
   addEventListener("scroll", scrolled, { passive: true }); scrolled();
   reveal();
