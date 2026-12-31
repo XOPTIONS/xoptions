@@ -247,6 +247,26 @@ let ticketChart, writeChart;
 
 function paintHero() {}
 
+/**
+ * The sea behind the title moves: the same shot as the photograph, as a slow loop.
+ * The photograph stays until the film can play through, and for good when the visitor asked for less
+ * motion or less data. The film stops while the title is off screen or the tab is hidden.
+ */
+function heroFilm() {
+  const v = $("hero-vid");
+  if (!v || /[?&]still\b/.test(location.search)) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData)) return;
+  // 4K at 60 frames a second on a computer screen; a phone or a small tablet gets the 1080p film, which is more than it displays
+  v.src = "assets/sea-" + (Math.min(innerWidth, innerHeight) >= 600 && innerWidth >= 1100 ? "2160" : "1080") + ".mp4";
+  let seen = true;
+  const run = () => { if (seen && !document.hidden) v.play().catch(() => {}); else v.pause(); };
+  v.addEventListener("canplaythrough", () => { v.classList.add("on"); run(); }, { once: true });
+  v.addEventListener("error", () => v.remove(), { once: true });
+  new IntersectionObserver((es) => { seen = es[0].isIntersecting; run(); }, { threshold: 0.02 }).observe(v);
+  document.addEventListener("visibilitychange", run);
+  v.load();
+}
+
 // ---------------------------------------------------------------- the price history behind the charts
 const barFor = (days) => (days <= 2 ? "1H" : days <= 21 ? "4H" : "1D");
 /** The candles of a bar, asked once a minute at most. The last one follows the live price. */
@@ -775,6 +795,7 @@ async function start() {
   if (c.contract) ticketChart = panel($("ticket-chart"), { side: "buyer" });
   writeChart = panel($("write-chart"), { side: "writer" });
 
+  heroFilm();
   const scrolled = () => document.querySelector(".nav").classList.toggle("down", scrollY > 24);
   addEventListener("scroll", scrolled, { passive: true }); scrolled();
   reveal();
