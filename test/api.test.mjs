@@ -129,3 +129,17 @@ test("candles: a known bar answers, anything else is refused", async () => {
   const q = await get(h, "/v1/quote", "type=call&strike=100&days=7");
   assert.ok(Math.abs(q.json.premiumInOkb * 92 - q.json.premium) < 0.01);
 });
+
+test("the swap for a wallet that only holds OKB is encoded as the router reads it", async () => {
+  const { ROUTE, exactOut, swapCall, withRoom } = await import("../core/swap.mjs");
+  const me = "0xA6507710e9741c28A3e3216FC25207714C8C2567";
+  const one = exactOut(ROUTE, me, 8000000n, 10n ** 17n);
+  assert.equal(one.slice(0, 10), "0x5023b4df");
+  assert.equal((one.length - 10) / 64, 7);
+  assert.ok(one.includes(ROUTE.dollar.slice(2).toLowerCase()) && one.includes(me.slice(2).toLowerCase()));
+  const all = swapCall(ROUTE, me, 8000000n, 10n ** 17n, 1900000000);
+  assert.equal(all.slice(0, 10), "0x5ae401dc");
+  assert.ok(all.includes(one.slice(2)) && all.includes("12210e8a"), "the swap, then the refund of unused OKB");
+  assert.equal((all.length - 10) % 64, 0);
+  assert.equal(withRoom(10000n), 10051n);
+});

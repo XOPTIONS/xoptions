@@ -20,9 +20,20 @@ const home = await get("/");
 check("the page answers", home.status === 200 && /The first options layer on X(&nbsp;| )Layer/.test(home.text));
 check("the page names its own address", !home.text.includes("%%") && home.text.includes(site + "/assets/share.png"));
 check("no status labels on the page", !/not live|coming soon|not launched/i.test(home.text));
-for (const f of ["/style.css", "/app.js", "/chart.js", "/core/codec.mjs", "/core/pricing.mjs", "/core/abi.mjs", "/core/bytecode.mjs", "/assets/icon.png", "/assets/logo.png", "/assets/share.png", "/docs.html", "/llms.txt", "/source/"]) { const r = await fetch(site + f); check("served: " + f, r.status === 200, String(r.status)); await r.arrayBuffer(); }
+for (const f of ["/style.css", "/app.js", "/chart.js", "/core/codec.mjs", "/core/pricing.mjs", "/core/abi.mjs", "/core/bytecode.mjs", "/core/swap.mjs", "/assets/icon.png", "/assets/logo.png", "/assets/share.png", "/docs.html", "/llms.txt", "/source/"]) { const r = await fetch(site + f); check("served: " + f, r.status === 200, String(r.status)); await r.arrayBuffer(); }
 const cfg = await get("/config.json");
 check("the page's settings name X Layer", cfg.json && cfg.json.chain.id === 196 && cfg.json.dollars.length === 2);
+{
+  // a wallet that only holds OKB: the swap the page would ask for is read on X Layer, nothing is sent
+  const { ROUTE, quoteIn } = await import("../core/swap.mjs");
+  const { encode, toAddress } = await import("../core/codec.mjs");
+  const ask = async (tx) => { const r = await fetch("https://rpc.xlayer.tech", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [tx, "latest"] }) }); const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result; };
+  let cost = null, why = "";
+  try { cost = await quoteIn(ask, ROUTE, ROUTE.wokb, 10000000n, 10n ** 18n); } catch (e) { why = e.message; }
+  const okb = cost === null ? 0 : Number(cost) / 1e18;
+  check("the page names the pool it swaps on", cfg.json && cfg.json.swap && cfg.json.swap.router === ROUTE.router);
+  check("OKB can be swapped for 10 USD₮0 on that pool", okb > 0 && okb < 1, okb ? okb.toFixed(5) + " OKB" : why);
+}
 const sol = await get("/source/chain/contracts/OptionsLayer.sol.txt");
 const local = fs.readFileSync(new URL("../chain/contracts/OptionsLayer.sol", import.meta.url), "utf8");
 check("the published contract source is the tested one", sol.status === 200 && sol.text.replace(/\r/g, "") === local.replace(/\r/g, ""));

@@ -8,6 +8,7 @@ import { keeperCall, decodeAccount, decodeBool, decodeCount, keeperRefusal } fro
 import { KDOMAIN, KTOPICS, KRUNTIME_BYTES } from "./core/keeper-abi.mjs";
 import { toHex } from "./core/sha256.mjs";
 import * as wots from "./core/wots.mjs";
+import { ROUTE, MAX_ABOVE_SPOT, quoteIn, swapCall, withRoom } from "./core/swap.mjs";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -144,6 +145,21 @@ async function toChain() {
   return st.chainOk;
 }
 
+/**
+ * Asks the wallet which account this site may use, right before something is signed. A wallet that was
+ * switched to another account, or that only remembered the site, answers here instead of refusing the transaction.
+ */
+async function authorize(ask) {
+  if (!st.provider) return false;
+  if (ask) { try { await st.provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] }); } catch (e) { if (e && e.code === 4001) return false; } }
+  let a = null;
+  try { a = await st.provider.request({ method: "eth_requestAccounts" }); } catch { return false; }
+  if (!a || !a[0]) return false;
+  if (!st.account || a[0].toLowerCase() !== st.account.toLowerCase()) { st.account = a[0]; walletChanged(); }
+  return true;
+}
+const unauthorized = (e) => Boolean(e) && (e.code === 4100 || /not been authorized|unauthorized/i.test(e.message || ""));
+
 async function connect() {
   if (st.account) return true;
   const w = await pickWallet();
@@ -195,6 +211,7 @@ async function transact(statusEl, button, steps) {
   button.disabled = true;
   say(statusEl, "Preparing…");
   try {
+    if (!(await authorize(false))) { say(statusEl, "The wallet did not let this site use an account. Open the wallet, connect this site, and try again.", "bad"); return false; }
     if (!(await toChain())) { say(statusEl, "Switch your wallet to " + st.cfg.chain.name + " and try again.", "bad"); return false; }
     const list = typeof steps === "function" ? await steps() : steps;
     let last = null;
@@ -210,8 +227,20 @@ async function transact(statusEl, button, steps) {
       }
       say(statusEl, (list.length > 1 ? "Step " + (i + 1) + " of " + list.length + ": " : "") + s.label + ". Confirm in your wallet…");
       let hash;
-      try { hash = await st.provider.request({ method: "eth_sendTransaction", params: [tx] }); }
-      catch (e) { say(statusEl, e && e.code === 4001 ? "You declined in the wallet. Nothing was sent." : "The wallet did not send it: " + ((e && e.message) || "no reason given") + ".", "bad"); return false; }
+      const send = () => st.provider.request({ method: "eth_sendTransaction", params: [tx] });
+      try { hash = await send(); }
+      catch (first) {
+        let e = first;
+        if (unauthorized(e)) {
+          // the wallet does not let this site use that account: ask it again, then send once more
+          say(statusEl, "Your wallet has not connected this account to the site. Approve the connection in the wallet…");
+          const was = tx.from;
+          if (!(await authorize(true))) { say(statusEl, "The wallet did not connect an account. Nothing was sent.", "bad"); return false; }
+          if (st.account.toLowerCase() !== was.toLowerCase()) { say(statusEl, "The wallet is on " + short(st.account) + " now. Press the button again to continue with it.", "bad"); return false; }
+          try { hash = await send(); e = null; } catch (again) { e = again; }
+        }
+        if (e) { say(statusEl, e.code === 4001 ? "You declined in the wallet. Nothing was sent." : unauthorized(e) ? "The wallet still refuses this account. In the wallet, open its connected sites, connect " + location.host + " with the account you want, and try again." : "The wallet did not send it: " + (e.message || "no reason given") + ".", "bad"); return false; }
+      }
       say(statusEl, s.label + ": sent. Waiting for " + st.cfg.chain.name + "…");
       const rcpt = await waitFor(hash);
       if (!rcpt) { say(statusEl, "Sent, but the chain has not confirmed it yet. Look again in a minute.", "bad"); return false; }
@@ -220,7 +249,7 @@ async function transact(statusEl, button, steps) {
     }
     return last || true;
   } catch (e) {
-    say(statusEl, "Something failed: " + ((e && e.message) || "unknown") + ".", "bad");
+    say(statusEl, e && e.plain ? e.message : "Something failed: " + ((e && e.message) || "unknown") + ".", "bad");
     return false;
   } finally { button.disabled = false; put(button, idle); refresh(); loadWallet(); setTimeout(() => { refresh(); loadWallet(); }, 2400); }
 }
@@ -240,6 +269,38 @@ async function allow(token, symbol, needed) {
   if (has > 0n) { try { await rpc("eth_call", [{ from: st.account, to: token, data: encode("approve", st.cfg.contract, needed) }, "latest"]); } catch { out.push({ to: token, data: encode("approve", st.cfg.contract, 0), label: "Clear the old " + symbol + " approval" }); } }
   out.push({ to: token, data: encode("approve", st.cfg.contract, needed), label: "Approve " + symbol });
   return out;
+}
+
+/** OKB kept aside for the gas of the steps that follow a swap. */
+const GAS_ASIDE = 2n * 10n ** 15n;
+const stop = (message) => Object.assign(new Error(message), { plain: true });
+const canSwapFor = (token) => Boolean(st.cfg.swap) && same(token, ROUTE.dollar);
+
+/**
+ * The swap a step needs first, when the wallet holds OKB but not enough of the dollar. A put locks dollars and
+ * a call is exercised with dollars; the contract cannot take OKB in their place, so the page buys exactly the
+ * missing dollars on a public pool, and the wallet signs that like any other step.
+ */
+async function fund(token, symbol, needed) {
+  const has = toBig(await read(token, encode("balanceOf", st.account)));
+  if (has >= needed) return [];
+  const short = needed - has, shortN = Number(short) / 1e6;
+  if (!canSwapFor(token)) throw stop("This needs " + money(shortN) + " " + symbol + " more than the wallet holds." + (st.cfg.swap ? " With USD₮0 as the dollar, the page swaps OKB for it." : ""));
+  const okb = BigInt(await rpc("eth_getBalance", [st.account, "latest"]));
+  const room = okb > GAS_ASIDE ? okb - GAS_ASIDE : 0n;
+  const guess = st.spot ? BigInt(Math.ceil((shortN / st.spot) * 1.5 * 1e9)) * 10n ** 9n : room;
+  const budget = guess < room ? guess : room;
+  const about = st.spot ? ", about " + okbOf(shortN / st.spot) + " OKB at the price now" : "";
+  const poor = () => stop("This needs " + money(shortN) + " " + symbol + about + ". This wallet holds " + okbOf(Number(okb) / 1e18) + " OKB.");
+  if (budget <= 0n) throw poor();
+  let cost;
+  try { cost = await quoteIn((tx) => rpc("eth_call", [tx, "latest"]), ROUTE, st.account, short, budget); }
+  catch { throw budget < guess ? poor() : stop("The " + ROUTE.name + " pool did not quote " + money(shortN) + " " + symbol + ". Try a smaller size, or bring " + symbol + "."); }
+  const costN = Number(cost) / 1e18;
+  if (st.spot && costN * st.spot > shortN * (1 + MAX_ABOVE_SPOT)) throw stop("For this size the pool asks " + okbOf(costN) + " OKB, more than " + Math.round(MAX_ABOVE_SPOT * 100) + " % above the OKB price. Write a smaller size, or bring " + symbol + ".");
+  const most = withRoom(cost);
+  if (most > room) throw poor();
+  return [{ to: ROUTE.router, data: swapCall(ROUTE, st.account, short, most, Math.floor(Date.now() / 1000) + 1200), value: most, label: "Swap " + okbOf(costN) + " OKB for " + money(shortN) + " " + symbol + " on " + ROUTE.name }];
 }
 
 // ---------------------------------------------------------------- hero
@@ -358,7 +419,7 @@ ${model ? `<div><dt>Model premium</dt><dd>${premNum(o, model)} ${esc(o.premiumAs
     // a premium in OKB travels with the call itself; a premium in dollars needs the token's approval first
     const ok = await transact(stat, go, async () => (inOkb
       ? [{ to: st.cfg.contract, data: encode("buy", o.id), value: BigInt(o.raw.premium), label: "Buy option no. " + o.id }]
-      : [...(await allow(o.dollar.token, o.dollar.symbol, BigInt(o.raw.premium))), { to: st.cfg.contract, data: encode("buy", o.id), label: "Buy option no. " + o.id }]));
+      : [...(await fund(o.dollar.token, o.dollar.symbol, BigInt(o.raw.premium))), ...(await allow(o.dollar.token, o.dollar.symbol, BigInt(o.raw.premium))), { to: st.cfg.contract, data: encode("buy", o.id), label: "Buy option no. " + o.id }]));
     if (ok) { body.__h = ""; done($("buy-status") || stat, "Bought. It is in your options below.", ok); toast("Option no. " + o.id + " is yours."); }
   };
 }
@@ -420,17 +481,26 @@ function paintForm() {
   put($("premium-note"), Number.isNaN(premium) || !st.spot ? "" : inOkb ? "≈ $" + money(worth) + " at the OKB price now" : "≈ " + okbOf(premium / st.spot) + " OKB at the OKB price now");
 
   // what the wallet holds, when one is connected
+  let note = "";
   if (st.wallet && okInputs) {
     if (!f.put && f.size > Number(st.wallet.okb)) f.errors.size = "This wallet holds " + amount(st.wallet.okb) + " OKB.";
     const w = st.wallet.dollars.find((x) => same(x.token, f.dollar.address));
-    if (f.put && w && f.size * f.strike > Number(w.balance)) f.errors.size = "A put this size locks " + money(f.size * f.strike) + " " + sym + ". This wallet holds " + money(w.balance) + ".";
+    const total = f.size * f.strike;
+    if (f.put && w && total > Number(w.balance)) {
+      // a put locks dollars: a wallet that only holds OKB swaps for them in the first step
+      const short = total - Number(w.balance), okbNeed = st.spot ? short / st.spot : NaN, held = Number(st.wallet.okb);
+      if (canSwapFor(f.dollar.address) && okbNeed * 1.01 + 0.002 <= held) note = "A put locks " + money(total) + " " + sym + ". This wallet holds " + money(w.balance) + ", so the first step swaps about " + okbOf(okbNeed) + " OKB for " + money(short) + " " + sym + " on " + ROUTE.name + ".";
+      else if (canSwapFor(f.dollar.address) && st.spot) f.errors.size = "A put this size locks " + money(total) + " " + sym + ", about " + okbOf(okbNeed) + " OKB at the price now. This wallet holds " + okbOf(held) + " OKB.";
+      else f.errors.size = "A put this size locks " + money(total) + " " + sym + ". This wallet holds " + money(w.balance) + "." + (st.cfg.swap ? " With USD₮0 as the dollar, the page swaps OKB for it." : "");
+    }
   }
+  put($("size-note"), f.errors.size ? "" : note);
   for (const id of ["size", "strike", "premium"]) {
     const show = form.touched && form.touched[id] ? f.errors[id] || "" : (id === "size" && st.wallet ? f.errors[id] || "" : "");
     put($(id + "-err"), show);
     $(id).closest(".fld").classList.toggle("bad", Boolean(show));
   }
-  put($("size-bal"), st.wallet ? (f.put ? money((st.wallet.dollars.find((x) => same(x.token, f.dollar.address)) || {}).balance || 0) + " " + sym : amount(st.wallet.okb) + " OKB") + " in the wallet" : "");
+  put($("size-bal"), st.wallet ? amount(st.wallet.okb) + " OKB" + (f.put ? " · " + money((st.wallet.dollars.find((x) => same(x.token, f.dollar.address)) || {}).balance || 0) + " " + sym : "") + " in the wallet" : "");
   put($("expiry-note"), clock(f.expiry));
   if (st.spot && okInputs) { const away = f.strike / st.spot - 1; put($("strike-note"), Math.abs(away) < 0.005 ? "at the OKB price" : Math.abs(Math.round(away * 100)) + " % " + (away > 0 ? "above" : "below") + " OKB at " + money(st.spot)); }
   for (const b of document.querySelectorAll("#strike-chips button")) b.classList.toggle("on", Number(b.dataset.k) === f.strike);
@@ -480,7 +550,7 @@ async function submitWrite(e) {
   const ok = await transact(stat, go, async () => {
     if (f.put) {
       const need = costOf(f.sizeUnits, f.strikeUnits);
-      return [...(await allow(d.address, d.symbol, need)), { to: c, data: encode("writePut", d.address, f.sizeUnits, f.strikeUnits, f.expiry, f.premiumUnits, f.payOkb), label: "Write the put" }];
+      return [...(await fund(d.address, d.symbol, need)), ...(await allow(d.address, d.symbol, need)), { to: c, data: encode("writePut", d.address, f.sizeUnits, f.strikeUnits, f.expiry, f.premiumUnits, f.payOkb), label: "Write the put" }];
     }
     return [{ to: c, data: encode("writeCall", d.address, f.strikeUnits, f.expiry, f.premiumUnits, f.payOkb), value: f.sizeUnits, label: "Write the call" }];
   });
@@ -547,7 +617,7 @@ async function positionAction(e) {
   if (act === "exercise") {
     const ok = await transact(stat, b, async () => o.type === "put"
       ? [{ to: c, data: encode("exercise", o.id), value: BigInt(o.raw.size), label: "Exercise the put" }]
-      : [...(await allow(o.dollar.token, o.dollar.symbol, costOf(BigInt(o.raw.size), BigInt(o.raw.strike)))), { to: c, data: encode("exercise", o.id), label: "Exercise the call" }]);
+      : [...(await fund(o.dollar.token, o.dollar.symbol, costOf(BigInt(o.raw.size), BigInt(o.raw.strike)))), ...(await allow(o.dollar.token, o.dollar.symbol, costOf(BigInt(o.raw.size), BigInt(o.raw.strike)))), { to: c, data: encode("exercise", o.id), label: "Exercise the call" }]);
     if (ok) { done(stat, "Exercised: " + amount(o.exercise.holderReceives.amount) + " " + o.exercise.holderReceives.asset + " is in your wallet.", ok); toast("Option no. " + o.id + " exercised."); }
   }
 }

@@ -63,6 +63,10 @@
 <li>For every asset, what the contract holds is at least what open options and kept payments add up to. <code>cover(asset)</code> gives both figures.</li>
 </ul>
 
+<h3 id="okb-only">A wallet that only holds OKB</h3>
+<p>A call is written with OKB and nothing else: the OKB is the collateral, and the premium can be asked in OKB. A put locks dollars, and a call is exercised by paying its strike in dollars. The contract reads no price, so it cannot take OKB in their place.</p>
+<p>When the wallet is short of USD₮0, the page adds one step before the others: it swaps OKB for exactly the missing USD₮0 on the Uniswap v3 pool for WOKB and USD₮0 (0.05 %), through the SwapRouter02 at <code>0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca</code>. The wallet signs that swap itself; OKB that was not needed comes back in the same transaction. The page reads the cost on the chain first and does not offer the swap when the pool asks more than 3 % above the OKB price. The pool is a third party: it is not part of the options contract, and a put that ends unexercised gives its dollars back, not OKB. The code is in <code>core/swap.mjs</code>.</p>
+
 <!--KEEPER-->
 <h2 id="keeper">The post-quantum keeper</h2>
 <p>A second contract, <code>QuantumKeeper</code>, holds options behind a hash-based key instead of a wallet's key. It is bound to the options contract at deployment and has no owner, no fee and no upgrade. Address: <code class="keeper-at"></code></p>

@@ -9,6 +9,7 @@ Source: %%SITE%%/source/
 %%LINKS%%
 ## What it does
 
+- A wallet that only holds OKB can do everything from the page: when a put or an exercise needs USD₮0, the page first swaps OKB for it on Uniswap v3 (a third-party pool), in a step the wallet signs.
 - A writer locks the whole collateral in the contract: OKB for a call, dollars (USD₮0 or USDT on X Layer) for a put.
 - A buyer pays the premium, which goes straight to the writer's wallet in the same transaction. The writer names it in OKB or in dollars.
 - Until expiry the holder may exercise: a call pays the strike in dollars and receives the OKB, a put sends the OKB and receives the dollars.

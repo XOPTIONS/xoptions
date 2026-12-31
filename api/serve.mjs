@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { XLAYER, DOLLARS } from "../core/network.mjs";
 import { DEPLOYMENT } from "../core/deployment.mjs";
 import { KEEPER } from "../core/keeper-deployment.mjs";
+import { ROUTE } from "../core/swap.mjs";
 import { createRpc } from "./lib/rpc.mjs";
 import { createMarket } from "./lib/market.mjs";
 import { createBook } from "./lib/book.mjs";
@@ -44,7 +45,7 @@ let links = {};
 try { links = JSON.parse(fs.readFileSync(path.join(root, "site", "links.json"), "utf8")); } catch { /* none */ }
 
 // what the page needs to know before it can talk to a wallet
-const config = () => JSON.stringify({ chain: { id: chain.id, hex: chain.hex, name: chain.name, currency: chain.currency, rpc: chain.rpc, explorer: chain.explorer }, ...(deployment.address ? { contract: deployment.address } : {}), ...(keeper ? { keeper: keeperAt.address } : {}), dollars, links: Object.fromEntries(Object.entries(links).filter(([, v]) => v)), ...(dev ? { test: true } : {}) });
+const config = () => JSON.stringify({ chain: { id: chain.id, hex: chain.hex, name: chain.name, currency: chain.currency, rpc: chain.rpc, explorer: chain.explorer }, ...(deployment.address ? { contract: deployment.address } : {}), ...(keeper ? { keeper: keeperAt.address } : {}), dollars, links: Object.fromEntries(Object.entries(links).filter(([, v]) => v)), ...(dev ? { test: true } : { swap: { name: ROUTE.name, router: ROUTE.router, pool: ROUTE.pool, dollar: ROUTE.dollar } }) });
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".ico": "image/x-icon", ".mp4": "video/mp4" };
 

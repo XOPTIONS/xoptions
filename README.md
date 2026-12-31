@@ -19,6 +19,10 @@ Settlement is by delivery at the strike, so the contract reads no price feed. It
 
 Anyone can check that the code at the address is what this source produces: the page and `GET /api/v1/contract` ask X Layer to run the published creation code in a call that sends nothing, and compare the result byte for byte with the code at the address.
 
+### A wallet that only holds OKB
+
+A call needs OKB and nothing else. A put locks dollars and a call is exercised with dollars, and the contract cannot take OKB in their place without a price feed. When the wallet is short of USD₮0, the page first swaps OKB for exactly the missing amount on the Uniswap v3 pool for WOKB and USD₮0 on X Layer (`core/swap.mjs`). The wallet signs that swap; the pool is a third party and no part of the contract.
+
 ## The post-quantum keeper
 
 `chain/contracts/QuantumKeeper.sol`, on X Layer at `0x34AadFF85cfD5120C5A615Fa99fCB2141fec8A7f`, holds options behind a hash-based key instead of a wallet's key.

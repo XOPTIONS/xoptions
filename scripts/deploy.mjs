@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { XLAYER, DOLLARS } from "../core/network.mjs";
 import { DEPLOYMENT } from "../core/deployment.mjs";
 import { KEEPER } from "../core/keeper-deployment.mjs";
+import { ROUTE } from "../core/swap.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "..", "online", "options-layer");
@@ -36,8 +37,8 @@ const keeperDocs = (s) => (KEEPER.address && DEPLOYMENT.address ? s.split("<!--K
 put("public/docs.html", keeperDocs(fill(read("site", "docs.html"))));
 for (const f of ["style.css", "app.js", "chart.js"]) copy("site/" + f, "public/" + f);
 for (const f of fs.readdirSync(at("site", "assets"))) copy("site/assets/" + f, "public/assets/" + f);
-for (const f of ["abi.mjs", "bytecode.mjs", "codec.mjs", "pricing.mjs", "sha256.mjs", "wots.mjs", "keeper.mjs", "keeper-abi.mjs", "keeper-bytecode.mjs"]) copy("core/" + f, "public/core/" + f);
-put("public/config.json", JSON.stringify({ chain: { id: XLAYER.id, hex: XLAYER.hex, name: XLAYER.name, currency: XLAYER.currency, rpc: XLAYER.rpc, explorer: XLAYER.explorer }, ...(fs.existsSync(at("site", "assets", "sea-2160.mp4")) ? { film: true } : {}), ...(DEPLOYMENT.address ? { contract: DEPLOYMENT.address } : {}), ...(DEPLOYMENT.address && KEEPER.address ? { keeper: KEEPER.address } : {}), dollars: DOLLARS, links }));
+for (const f of ["abi.mjs", "bytecode.mjs", "codec.mjs", "pricing.mjs", "sha256.mjs", "wots.mjs", "keeper.mjs", "keeper-abi.mjs", "keeper-bytecode.mjs", "swap.mjs"]) copy("core/" + f, "public/core/" + f);
+put("public/config.json", JSON.stringify({ chain: { id: XLAYER.id, hex: XLAYER.hex, name: XLAYER.name, currency: XLAYER.currency, rpc: XLAYER.rpc, explorer: XLAYER.explorer }, ...(fs.existsSync(at("site", "assets", "sea-2160.mp4")) ? { film: true } : {}), swap: { name: ROUTE.name, router: ROUTE.router, pool: ROUTE.pool, dollar: ROUTE.dollar }, ...(DEPLOYMENT.address ? { contract: DEPLOYMENT.address } : {}), ...(DEPLOYMENT.address && KEEPER.address ? { keeper: KEEPER.address } : {}), dollars: DOLLARS, links }));
 const linkLines = [links.x && "X: " + links.x, links.github && "GitHub: " + links.github].filter(Boolean).join("\n");
 const contractLines = [DEPLOYMENT.address && "\n## Contract\n\nX Layer (chain 196): " + DEPLOYMENT.address, KEEPER.address && "\n## Post-quantum keeper\n\nX Layer (chain 196): " + KEEPER.address + "\nIt holds options behind a Winternitz one-time key (SHA-256), checked on the chain. It protects who may take a guarded option out. It does not change the chain's own signatures, the gas payer or the writer's side.", links.ca && "\n## Token\n\n$XOPTIONS on X Layer: " + links.ca].filter(Boolean).join("\n");
 put("public/llms.txt", fill(read("site", "llms.txt")).replace("%%LINKS%%\n", linkLines ? linkLines + "\n" : "").replace("%%CONTRACT%%\n", contractLines ? contractLines + "\n" : ""));
@@ -45,7 +46,7 @@ put("public/llms.txt", fill(read("site", "llms.txt")).replace("%%LINKS%%\n", lin
 // ---- the sources, readable in a browser
 const SOURCES = [
   "chain/contracts/OptionsLayer.sol", "chain/contracts/QuantumKeeper.sol", "chain/contracts/test/Mocks.sol", "chain/test/options.test.js", "chain/test/keeper.test.js", "chain/scripts/deploy-keeper.mjs", "chain/hardhat.config.js", "chain/package.json", "chain/scripts/export.js", "chain/scripts/dev.js", "chain/scripts/deploy-xlayer.mjs",
-  "core/abi.mjs", "core/codec.mjs", "core/pricing.mjs", "core/network.mjs", "core/deployment.mjs", "core/bytecode.mjs", "core/sha256.mjs", "core/wots.mjs", "core/keeper.mjs", "core/keeper-abi.mjs", "core/keeper-deployment.mjs",
+  "core/abi.mjs", "core/codec.mjs", "core/pricing.mjs", "core/network.mjs", "core/deployment.mjs", "core/bytecode.mjs", "core/sha256.mjs", "core/wots.mjs", "core/keeper.mjs", "core/swap.mjs", "core/keeper-abi.mjs", "core/keeper-deployment.mjs",
   "api/lib/app.mjs", "api/lib/book.mjs", "api/lib/keeper.mjs", "api/lib/market.mjs", "api/lib/rpc.mjs", "api/serve.mjs", "api/hosted.mjs",
   "site/app.js", "site/chart.js", "test/core.test.mjs", "test/api.test.mjs", "test/wots.test.mjs", "scripts/check-live.mjs", "scripts/stress-live.mjs", "scripts/set-ca.mjs",
 ].filter((f) => fs.existsSync(at(...f.split("/"))));
