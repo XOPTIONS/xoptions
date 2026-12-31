@@ -60,3 +60,12 @@ export const payoff = (price, strike, put) => Math.max(put ? strike - price : pr
 
 /** The OKB price at which the buyer of an option is even. */
 export const breakeven = (strike, premiumPerOkb, put) => (put ? strike - premiumPerOkb : strike + premiumPerOkb);
+
+/** The model's chance that an option ends in the money (the risk-neutral N(d2)), between 0 and 1. */
+export function chance({ spot, strike, years, vol, put = false }) {
+  if (!(spot > 0) || !(strike > 0)) return null;
+  if (!(years > 0) || !(vol > 0)) return (put ? spot < strike : spot > strike) ? 1 : 0;
+  const s = vol * Math.sqrt(years);
+  const d2 = (Math.log(spot / strike) - (vol * vol / 2) * years) / s;
+  return put ? cdf(-d2) : cdf(d2);
+}

@@ -34,7 +34,7 @@ const fill = (s) => s.split("%%SITE%%").join(site);
 put("public/index.html", fill(read("site", "index.html")));
 const keeperDocs = (s) => (KEEPER.address && DEPLOYMENT.address ? s.split("<!--KEEPER-->").join("").split("<!--/KEEPER-->").join("").split('<code class="keeper-at"></code>').join("<code>" + KEEPER.address + "</code>") : s.replace(/<!--KEEPER-->[\s\S]*?<!--\/KEEPER-->\n?/g, ""));
 put("public/docs.html", keeperDocs(fill(read("site", "docs.html"))));
-for (const f of ["style.css", "app.js", "curve.js"]) copy("site/" + f, "public/" + f);
+for (const f of ["style.css", "app.js", "chart.js"]) copy("site/" + f, "public/" + f);
 for (const f of fs.readdirSync(at("site", "assets"))) copy("site/assets/" + f, "public/assets/" + f);
 for (const f of ["abi.mjs", "bytecode.mjs", "codec.mjs", "pricing.mjs", "sha256.mjs", "wots.mjs", "keeper.mjs", "keeper-abi.mjs", "keeper-bytecode.mjs"]) copy("core/" + f, "public/core/" + f);
 put("public/config.json", JSON.stringify({ chain: { id: XLAYER.id, hex: XLAYER.hex, name: XLAYER.name, currency: XLAYER.currency, rpc: XLAYER.rpc, explorer: XLAYER.explorer }, ...(DEPLOYMENT.address ? { contract: DEPLOYMENT.address } : {}), ...(DEPLOYMENT.address && KEEPER.address ? { keeper: KEEPER.address } : {}), dollars: DOLLARS, links }));
@@ -47,7 +47,7 @@ const SOURCES = [
   "chain/contracts/OptionsLayer.sol", "chain/contracts/QuantumKeeper.sol", "chain/contracts/test/Mocks.sol", "chain/test/options.test.js", "chain/test/keeper.test.js", "chain/scripts/deploy-keeper.mjs", "chain/hardhat.config.js", "chain/package.json", "chain/scripts/export.js", "chain/scripts/dev.js", "chain/scripts/deploy-xlayer.mjs",
   "core/abi.mjs", "core/codec.mjs", "core/pricing.mjs", "core/network.mjs", "core/deployment.mjs", "core/bytecode.mjs", "core/sha256.mjs", "core/wots.mjs", "core/keeper.mjs", "core/keeper-abi.mjs", "core/keeper-deployment.mjs",
   "api/lib/app.mjs", "api/lib/book.mjs", "api/lib/keeper.mjs", "api/lib/market.mjs", "api/lib/rpc.mjs", "api/serve.mjs", "api/hosted.mjs",
-  "site/app.js", "site/curve.js", "test/core.test.mjs", "test/api.test.mjs", "test/wots.test.mjs", "scripts/check-live.mjs", "scripts/stress-live.mjs", "scripts/set-ca.mjs",
+  "site/app.js", "site/chart.js", "test/core.test.mjs", "test/api.test.mjs", "test/wots.test.mjs", "scripts/check-live.mjs", "scripts/stress-live.mjs", "scripts/set-ca.mjs",
 ].filter((f) => fs.existsSync(at(...f.split("/"))));
 for (const f of SOURCES) copy(f, "public/source/" + f + ".txt");
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));

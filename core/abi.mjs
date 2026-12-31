@@ -16,8 +16,8 @@ export const SEL = {
   "quoteB": "b5812ba7",
   "reclaim": "2dabbeed",
   "withdraw": "51cff8d9",
-  "writeCall": "c3a6920c",
-  "writePut": "8bac1e32",
+  "writeCall": "ac425857",
+  "writePut": "8a82b821",
   "approve": "095ea7b3",
   "allowance": "dd62ed3e",
   "balanceOf": "70a08231",
@@ -51,8 +51,8 @@ export const TOPICS = {
   "Kept": "0x759f54328931ccec219bfd98134e62c5977829ab5b56807b455c6216f41e666b",
   "Reclaimed": "0x8ead5713a73bdd75350d3a725de9c215bb2ebde2d01d107e2e7c34a58d6a1902",
   "Withdrawn": "0xd1c19fbcd4551a5edfb66d43d2e337c04837afda3482b42bdf569a8fccdae5fb",
-  "Written": "0x06291307eac532507ea0e85bf7eb8803eab2ee5e10be2975c1704cfc48206607"
+  "Written": "0x3ba392b3ad33bf613bad0a2ad368e1948a6fed6ad65beb7c730bf1460d8da4c6"
 };
 
-export const RUNTIME_BYTES = 8405;
-export const RUNTIME_HASH = "0x9d2cee74cb1135e680541702d86de52198de63e1566a6d00292c8777e47a5777";
+export const RUNTIME_BYTES = 8793;
+export const RUNTIME_HASH = "0x04d6f9f2bf011ba904e8f7a1c04b7907426ab5e86dcc8421e8133ba1e55da4a5";

@@ -23,10 +23,10 @@ async function main() {
   const now = (await ethers.provider.getBlock("latest")).timestamp;
   const day = 86400, U = (n) => ethers.parseUnits(String(n), 6), O = (n) => ethers.parseEther(String(n));
   await (await a.connect(alice).approve(layer.target, ethers.MaxUint256)).wait();
-  await (await layer.connect(alice).writeCall(a.target, U(100), now + 7 * day, U(2.1), { value: O(1) })).wait();
-  await (await layer.connect(alice).writeCall(a.target, U(110), now + 14 * day, U(3.4), { value: O(2.5) })).wait();
-  await (await layer.connect(alice).writePut(a.target, O(1.5), U(85), now + 7 * day, U(2.6))).wait();
-  await (await layer.connect(alice).writePut(a.target, O(1), U(90), now + 3 * day, U(2.2))).wait();
+  await (await layer.connect(alice).writeCall(a.target, U(100), now + 7 * day, O(0.021), true, { value: O(1) })).wait();
+  await (await layer.connect(alice).writeCall(a.target, U(110), now + 14 * day, O(0.034), true, { value: O(2.5) })).wait();
+  await (await layer.connect(alice).writePut(a.target, O(1.5), U(85), now + 7 * day, O(0.026), true)).wait();
+  await (await layer.connect(alice).writePut(a.target, O(1), U(90), now + 3 * day, U(2.2), false)).wait();
   const block = (await layer.deploymentTransaction().wait()).blockNumber;
   const out = {
     rpc: "http://127.0.0.1:8547", chainId: Number((await ethers.provider.getNetwork()).chainId), address: layer.target, keeper: keeper.target, block, deployer: deployer.address,

@@ -47,5 +47,14 @@ export function createMarket({ fetcher = fetch, now = () => Date.now() } = {}) {
     return { yearly: v, days: closes.length, closes, source: "OKX daily closes, OKB-USDT" };
   });
 
-  return { spot, vol };
+  /** Candles of OKB in dollars, oldest first: [time in ms, open, high, low, close]. The last one is still running. */
+  const BARS = { "1H": 168, "4H": 180, "1D": 120 };
+  const candles = (bar) => cached("candles:" + bar, 45e3, async () => {
+    const j = await get(OKX + "/candles?instId=OKB-USDT&bar=" + bar + "&limit=" + BARS[bar]);
+    const rows = ((j && j.data) || []).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3]), Number(r[4])]).filter((r) => r.every((x) => x > 0)).reverse();
+    if (rows.length < 8) throw Object.assign(new Error("The price history did not answer."), { away: true });
+    return { bar, source: "OKX candles, OKB-USDT", candles: rows };
+  });
+
+  return { spot, vol, candles, bars: Object.keys(BARS) };
 }

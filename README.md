@@ -6,11 +6,12 @@ Site: https://www.xoptions-xeno.com · Docs: https://www.xoptions-xeno.com/docs.
 
 ## The contract
 
-`chain/contracts/OptionsLayer.sol`, on X Layer (chain 196) at
-[`0x4233F8ea76AE75C77165733ee2F00d23d5B7f7E3`](https://web3.okx.com/explorer/xlayer/address/0x4233F8ea76AE75C77165733ee2F00d23d5B7f7E3).
+`chain/contracts/OptionsLayer.sol`, for X Layer (chain 196). Its address is in `core/deployment.mjs`
+and at `/api/v1/contract` once it is deployed.
 
 - A writer locks the whole collateral: OKB for a call, dollars (USD₮0 or USDT) for a put.
-- A buyer pays the premium, which goes to the writer in the same transaction.
+- A buyer pays the premium, which goes to the writer in the same transaction. The writer names it in OKB
+  or in dollars; a premium in OKB travels with the buying call, so the buyer needs no dollar and no approval.
 - Until expiry the holder may exercise: a call pays the strike in dollars and takes the OKB, a put delivers OKB and takes the dollars.
 - After expiry, the writer takes back what nobody claimed.
 

@@ -4,7 +4,8 @@ import { createApp } from "../api/lib/app.mjs";
 import { describe } from "../api/lib/book.mjs";
 import { XLAYER } from "../core/network.mjs";
 
-const market = { spot: async () => ({ usd: 92, source: "test" }), vol: async () => ({ yearly: 0.9, days: 30, closes: [], source: "test" }) };
+const rows = Array.from({ length: 12 }, (_, i) => [1800000000000 + i * 14400e3, 90 + i, 92 + i, 89 + i, 91 + i]);
+const market = { spot: async () => ({ usd: 92, source: "test" }), vol: async () => ({ yearly: 0.9, days: 30, closes: [], source: "test" }), bars: ["1H", "4H", "1D"], candles: async (bar) => ({ bar, source: "test", candles: rows }) };
 const rpc = { call: async (m) => (m === "eth_blockNumber" ? "0x10" : null) };
 const app = (extra = {}) => createApp({ site: "https://example.test", chain: XLAYER, market, rpc, book: null, ...extra });
 const get = async (handle, path, query = "", method = "GET", ip = "1.1.1.1") => {
@@ -93,4 +94,38 @@ test("an option is described in full", () => {
   assert.ok(d.market.model > 0);
   const late = describe(o, { quotes: [{ address: quote, symbol: "USD₮0", decimals: 6 }], spot: 92, vol: 0.9, nowMs: 1800000001000 });
   assert.equal(late.state, "lapsed");
+});
+
+test("a premium named in OKB is shown in OKB, with what it is worth", () => {
+  const quote = "0x779Ded0c9e1022225f8E0630b35a9b54bE713736";
+  const o = { id: 4, writer: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", holder: "0x0000000000000000000000000000000000000000", quote, put: false, okb: true, state: "open", expiry: 1800000000, size: 1000000000000000000n, strike: 100000000n, premium: 20000000000000000n };
+  const ctx = { quotes: [{ address: quote, symbol: "USD₮0", decimals: 6 }], spot: 92, vol: 0.9, nowMs: 1799000000000 };
+  const d = describe(o, ctx);
+  assert.equal(d.premium, "0.02");
+  assert.equal(d.premiumAsset, "OKB");
+  assert.equal(d.raw.premium, "20000000000000000");
+  assert.equal(d.market.premiumUsd, 1.84);
+  assert.equal(d.breakeven, 101.84);
+  assert.ok(d.market.model > 0 && d.market.model < 1, "the model is in OKB too");
+  assert.ok(Math.abs(d.market.model * 92 - d.market.modelUsd) < 0.01);
+  // without a price there is no dollar figure to invent
+  const blind = describe(o, { ...ctx, spot: 0 });
+  assert.equal(blind.breakeven, undefined);
+  assert.equal(blind.premium, "0.02");
+  // a premium in dollars says so
+  assert.equal(describe({ ...o, okb: false, premium: 2000000n }, ctx).premiumAsset, "USD₮0");
+});
+
+test("candles: a known bar answers, anything else is refused", async () => {
+  const h = app();
+  const r = await get(h, "/v1/candles", "bar=4h");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.bar, "4H");
+  assert.equal(r.json.candles.length, 12);
+  assert.equal(r.json.candles[0].length, 5);
+  assert.equal((await get(h, "/v1/candles", "bar=7M")).status, 400);
+  const away = app({ market: { ...market, candles: async () => { throw new Error("away"); } } });
+  assert.equal((await get(away, "/v1/candles")).status, 502);
+  const q = await get(h, "/v1/quote", "type=call&strike=100&days=7");
+  assert.ok(Math.abs(q.json.premiumInOkb * 92 - q.json.premium) < 0.01);
 });

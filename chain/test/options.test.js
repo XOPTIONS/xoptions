@@ -29,12 +29,12 @@ describe("OptionsLayer", function () {
   const soon = async (days = 7) => (await time.latest()) + days * DAY;
   const call = async (o = {}) => {
     const expiry = o.expiry ?? (await soon());
-    await layer.connect(o.from ?? writer).writeCall(o.quote ?? usd.target, o.strike ?? USD(100), expiry, o.premium ?? USD(2), { value: o.size ?? OKB(1) });
+    await layer.connect(o.from ?? writer).writeCall(o.quote ?? usd.target, o.strike ?? USD(100), expiry, o.premium ?? USD(2), false, { value: o.size ?? OKB(1) });
     return (await layer.count()) - 1n;
   };
   const put = async (o = {}) => {
     const expiry = o.expiry ?? (await soon());
-    await layer.connect(o.from ?? writer).writePut(o.quote ?? usd.target, o.size ?? OKB(1), o.strike ?? USD(85), expiry, o.premium ?? USD(1.5));
+    await layer.connect(o.from ?? writer).writePut(o.quote ?? usd.target, o.size ?? OKB(1), o.strike ?? USD(85), expiry, o.premium ?? USD(1.5), false);
     return (await layer.count()) - 1n;
   };
   const covered = async () => {
@@ -61,15 +61,15 @@ describe("OptionsLayer", function () {
       await expect(F.deploy(usd.target, other.address)).to.be.revertedWithCustomError(layer, "NotAQuote");
       const solo = await F.deploy(usd.target, ZERO);
       expect(await solo.quoteB()).to.equal(ZERO);
-      await expect(solo.writeCall(ZERO, USD(100), await soon(), USD(1), { value: OKB(1) })).to.be.revertedWithCustomError(layer, "NotAQuote");
+      await expect(solo.writeCall(ZERO, USD(100), await soon(), USD(1), false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "NotAQuote");
     });
   });
 
   describe("writing a call", function () {
     it("locks the OKB that came with it", async function () {
       const expiry = await soon();
-      await expect(layer.writeCall(usd.target, USD(100), expiry, USD(2.14), { value: OKB(1.5) }))
-        .to.emit(layer, "Written").withArgs(0n, writer.address, false, usd.target, OKB(1.5), USD(100), USD(2.14), expiry);
+      await expect(layer.writeCall(usd.target, USD(100), expiry, USD(2.14), false, { value: OKB(1.5) }))
+        .to.emit(layer, "Written").withArgs(0n, writer.address, false, usd.target, OKB(1.5), USD(100), USD(2.14), false, expiry);
       const o = await layer.get(0);
       expect([o.writer, o.holder, o.quote, o.put, o.state, o.expiry, o.size, o.strike, o.premium])
         .to.deep.equal([writer.address, ZERO, usd.target, false, S.Open, BigInt(expiry), OKB(1.5), USD(100), USD(2.14)]);
@@ -80,16 +80,16 @@ describe("OptionsLayer", function () {
     it("refuses what makes no sense", async function () {
       const e = await soon();
       const now = await time.latest();
-      await expect(layer.writeCall(usd.target, USD(100), e, USD(2))).to.be.revertedWithCustomError(layer, "NothingLocked");
-      await expect(layer.writeCall(other.address, USD(100), e, USD(2), { value: OKB(1) })).to.be.revertedWithCustomError(layer, "NotAQuote");
-      await expect(layer.writeCall(usd.target, 0, e, USD(2), { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadStrike");
-      await expect(layer.writeCall(usd.target, USD(100), e, 0, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadPremium");
-      await expect(layer.writeCall(usd.target, USD(100), now - 5, USD(2), { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadExpiry");
-      await expect(layer.writeCall(usd.target, USD(100), now + 366 * DAY, USD(2), { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadExpiry");
+      await expect(layer.writeCall(usd.target, USD(100), e, USD(2), false)).to.be.revertedWithCustomError(layer, "NothingLocked");
+      await expect(layer.writeCall(other.address, USD(100), e, USD(2), false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "NotAQuote");
+      await expect(layer.writeCall(usd.target, 0, e, USD(2), false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadStrike");
+      await expect(layer.writeCall(usd.target, USD(100), e, 0, false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadPremium");
+      await expect(layer.writeCall(usd.target, USD(100), now - 5, USD(2), false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadExpiry");
+      await expect(layer.writeCall(usd.target, USD(100), now + 366 * DAY, USD(2), false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadExpiry");
       // a size so small that the strike rounds to nothing
-      await expect(layer.writeCall(usd.target, USD(100), e, USD(2), { value: 1000n })).to.be.revertedWithCustomError(layer, "BadStrike");
-      await expect(layer.writeCall(usd.target, 2n ** 128n, e, USD(2), { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadStrike");
-      await expect(layer.writeCall(usd.target, USD(100), e, 2n ** 128n, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadPremium");
+      await expect(layer.writeCall(usd.target, USD(100), e, USD(2), false, { value: 1000n })).to.be.revertedWithCustomError(layer, "BadStrike");
+      await expect(layer.writeCall(usd.target, 2n ** 128n, e, USD(2), false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadStrike");
+      await expect(layer.writeCall(usd.target, USD(100), e, 2n ** 128n, false, { value: OKB(1) })).to.be.revertedWithCustomError(layer, "BadPremium");
     });
   });
 
@@ -107,17 +107,17 @@ describe("OptionsLayer", function () {
     it("needs the dollars to be there and approved", async function () {
       const e = await soon();
       await usd.connect(writer).approve(at, 0);
-      await expect(layer.writePut(usd.target, OKB(1), USD(85), e, USD(1))).to.be.revertedWithCustomError(layer, "TransferFailed");
+      await expect(layer.writePut(usd.target, OKB(1), USD(85), e, USD(1), false)).to.be.revertedWithCustomError(layer, "TransferFailed");
       const poor = (await ethers.getSigners())[5];
       await usd.connect(poor).approve(at, ethers.MaxUint256);
-      await expect(layer.connect(poor).writePut(usd.target, OKB(1), USD(85), e, USD(1))).to.be.revertedWithCustomError(layer, "TransferFailed");
-      await expect(layer.writePut(usd.target, 0, USD(85), e, USD(1))).to.be.revertedWithCustomError(layer, "NothingLocked");
+      await expect(layer.connect(poor).writePut(usd.target, OKB(1), USD(85), e, USD(1), false)).to.be.revertedWithCustomError(layer, "TransferFailed");
+      await expect(layer.writePut(usd.target, 0, USD(85), e, USD(1), false)).to.be.revertedWithCustomError(layer, "NothingLocked");
       expect(await layer.count()).to.equal(0n);
     });
 
     it("refuses a dollar that takes a cut on the way in", async function () {
       await usd.setFee(100);
-      await expect(layer.writePut(usd.target, OKB(1), USD(85), await soon(), USD(1))).to.be.revertedWithCustomError(layer, "ShortTransfer");
+      await expect(layer.writePut(usd.target, OKB(1), USD(85), await soon(), USD(1), false)).to.be.revertedWithCustomError(layer, "ShortTransfer");
     });
 
     it("works with a dollar whose transfers return nothing", async function () {
@@ -128,16 +128,101 @@ describe("OptionsLayer", function () {
         await silent.connect(who).approve(l2.target, USD(1000));
       }
       const e = await soon();
-      await l2.writePut(silent.target, OKB(1), USD(85), e, USD(1.5));
+      await l2.writePut(silent.target, OKB(1), USD(85), e, USD(1.5), false);
       await l2.connect(buyer).buy(0);
       expect(await silent.balanceOf(writer.address)).to.equal(USD(1000) - USD(85) + USD(1.5));
       await l2.connect(buyer).exercise(0, { value: OKB(1) });
       expect(await silent.balanceOf(buyer.address)).to.equal(USD(1000) - USD(1.5) + USD(85));
-      await l2.writeCall(silent.target, USD(100), e, USD(2), { value: OKB(1) });
+      await l2.writeCall(silent.target, USD(100), e, USD(2), false, { value: OKB(1) });
       await l2.connect(buyer).buy(1);
       await l2.connect(buyer).exercise(1);
       const [held, needed] = await l2.cover(silent.target);
       expect([held, needed]).to.deep.equal([0n, 0n]);
+    });
+  });
+
+  describe("a premium in OKB", function () {
+    const okbCall = async (o = {}) => {
+      await layer.connect(o.from ?? writer).writeCall(usd.target, USD(100), await soon(), o.premium ?? OKB(0.02), true, { value: o.size ?? OKB(1) });
+      return (await layer.count()) - 1n;
+    };
+
+    it("records that the premium is in OKB", async function () {
+      const expiry = await soon();
+      await expect(layer.writeCall(usd.target, USD(100), expiry, OKB(0.02), true, { value: OKB(1) }))
+        .to.emit(layer, "Written").withArgs(0n, writer.address, false, usd.target, OKB(1), USD(100), OKB(0.02), true, expiry);
+      const o = await layer.get(0);
+      expect([o.okb, o.premium, o.put]).to.deep.equal([true, OKB(0.02), false]);
+      const d = await layer.get(await call());
+      expect(d.okb).to.equal(false);
+    });
+
+    it("moves the OKB premium from the buyer to the writer, and no dollar moves", async function () {
+      const id = await okbCall();
+      const w = await ethers.provider.getBalance(writer.address);
+      const usdBefore = [await usd.balanceOf(writer.address), await usd.balanceOf(buyer.address)];
+      await expect(layer.connect(buyer).buy(id, { value: OKB(0.02) })).to.emit(layer, "Bought").withArgs(id, buyer.address, writer.address, OKB(0.02));
+      expect((await ethers.provider.getBalance(writer.address)) - w).to.equal(OKB(0.02));
+      expect([await usd.balanceOf(writer.address), await usd.balanceOf(buyer.address)]).to.deep.equal(usdBefore);
+      expect(await ethers.provider.getBalance(at)).to.equal(OKB(1));
+      await covered();
+    });
+
+    it("needs no dollar and no approval from the buyer", async function () {
+      const id = await okbCall();
+      const fresh = ethers.Wallet.createRandom().connect(ethers.provider);
+      await writer.sendTransaction({ to: fresh.address, value: OKB(1) });
+      await layer.connect(fresh).buy(id, { value: OKB(0.02) });
+      expect((await layer.get(id)).holder).to.equal(fresh.address);
+    });
+
+    it("refuses any other amount of OKB", async function () {
+      const id = await okbCall();
+      await expect(layer.connect(buyer).buy(id)).to.be.revertedWithCustomError(layer, "WrongValue");
+      await expect(layer.connect(buyer).buy(id, { value: OKB(0.019) })).to.be.revertedWithCustomError(layer, "WrongValue");
+      await expect(layer.connect(buyer).buy(id, { value: OKB(0.021) })).to.be.revertedWithCustomError(layer, "WrongValue");
+      const dollars = await call();
+      await expect(layer.connect(buyer).buy(dollars, { value: 1n })).to.be.revertedWithCustomError(layer, "WrongValue");
+    });
+
+    it("works for a put: dollars are locked, the premium comes in OKB", async function () {
+      await layer.writePut(usd.target, OKB(1), USD(85), await soon(), OKB(0.015), true);
+      const id = (await layer.count()) - 1n;
+      const w = await ethers.provider.getBalance(writer.address);
+      await layer.connect(buyer).buy(id, { value: OKB(0.015) });
+      expect((await ethers.provider.getBalance(writer.address)) - w).to.equal(OKB(0.015));
+      expect(await usd.balanceOf(at)).to.equal(USD(85));
+      await covered();
+      // exercising it still delivers OKB against the locked dollars
+      const b = await usd.balanceOf(buyer.address);
+      await layer.connect(buyer).exercise(id, { value: OKB(1) });
+      expect((await usd.balanceOf(buyer.address)) - b).to.equal(USD(85));
+      await covered();
+    });
+
+    it("keeps the premium for a writer whose address refuses OKB, so the sale still goes through", async function () {
+      const actor = await (await ethers.getContractFactory("Actor")).deploy(at);
+      await actor.writeCall(usd.target, USD(100), await soon(), OKB(0.02), true, { value: OKB(1) });
+      const id = (await layer.count()) - 1n;
+      await actor.set(true, 0, 0);
+      await expect(layer.connect(buyer).buy(id, { value: OKB(0.02) })).to.emit(layer, "Kept").withArgs(ZERO, actor.target, OKB(0.02));
+      expect((await layer.get(id)).holder).to.equal(buyer.address);
+      expect(await layer.owed(ZERO, actor.target)).to.equal(OKB(0.02));
+      await covered();
+      await actor.set(false, 0, 0);
+      await actor.withdraw(ZERO);
+      expect(await layer.owed(ZERO, actor.target)).to.equal(0n);
+      await covered();
+    });
+
+    it("exercises like any call: the strike in dollars for the OKB", async function () {
+      const id = await okbCall();
+      await layer.connect(buyer).buy(id, { value: OKB(0.02) });
+      const w = await usd.balanceOf(writer.address);
+      await layer.connect(buyer).exercise(id);
+      expect((await usd.balanceOf(writer.address)) - w).to.equal(USD(100));
+      expect(await ethers.provider.getBalance(at)).to.equal(0n);
+      await covered();
     });
   });
 
@@ -270,7 +355,7 @@ describe("OptionsLayer", function () {
       const actor = await (await ethers.getContractFactory("Actor")).deploy(at);
       await usd.mint(actor.target, USD(1000));
       await actor.approve(usd.target, ethers.MaxUint256);
-      await actor.writePut(usd.target, OKB(1), USD(85), await soon(), USD(1));
+      await actor.writePut(usd.target, OKB(1), USD(85), await soon(), USD(1), false);
       await actor.set(true, 0, 0);
       await layer.connect(buyer).buy(0);
       const b = await usd.balanceOf(buyer.address);
@@ -356,8 +441,8 @@ describe("OptionsLayer", function () {
 
     it("a writer contract cannot cancel twice or reclaim inside a cancel", async function () {
       const actor = await (await ethers.getContractFactory("Actor")).deploy(at);
-      await actor.writeCall(usd.target, USD(100), await soon(), USD(2), { value: OKB(1) });
-      await actor.writeCall(usd.target, USD(100), await soon(), USD(2), { value: OKB(1) });
+      await actor.writeCall(usd.target, USD(100), await soon(), USD(2), false, { value: OKB(1) });
+      await actor.writeCall(usd.target, USD(100), await soon(), USD(2), false, { value: OKB(1) });
       await actor.set(false, 1, 1);
       await actor.cancel(0);
       expect(await actor.reentryFailed()).to.equal(true);
@@ -389,15 +474,16 @@ describe("OptionsLayer", function () {
         if (roll < 3 || ids.length === 0) {
           const quote = rnd(2) ? usd.target : usdt.target;
           const size = OKB(1 + rnd(5)) / 4n;
-          if (rnd(2)) await layer.connect(a).writeCall(quote, USD(90 + rnd(30)), await soon(1 + rnd(9)), USD(1 + rnd(4)), { value: size });
-          else await layer.connect(a).writePut(quote, size, USD(70 + rnd(25)), await soon(1 + rnd(9)), USD(1 + rnd(4)));
+          const inOkb = rnd(2) === 1, premium = inOkb ? OKB(0.01 * (1 + rnd(4))) : USD(1 + rnd(4));
+          if (rnd(2)) await layer.connect(a).writeCall(quote, USD(90 + rnd(30)), await soon(1 + rnd(9)), premium, inOkb, { value: size });
+          else await layer.connect(a).writePut(quote, size, USD(70 + rnd(25)), await soon(1 + rnd(9)), premium, inOkb);
           ids.push((await layer.count()) - 1n);
         } else {
           const id = ids[rnd(ids.length)];
           const o = await layer.get(id);
           const now = await time.latest();
           try {
-            if (roll < 6) await layer.connect(a).buy(id);
+            if (roll < 6) await layer.connect(a).buy(id, { value: o.okb ? o.premium : 0n });
             else if (roll < 8) await layer.connect(a).exercise(id, { value: o.put ? o.size : 0n });
             else if (roll < 9) await layer.connect(a).cancel(id);
             else { if (now <= Number(o.expiry) && rnd(3) === 0) await time.increase(2 * DAY); await layer.connect(a).reclaim(id); }

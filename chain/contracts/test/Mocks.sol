@@ -96,9 +96,9 @@ contract SilentDollar {
 }
 
 interface ILayer {
-    function writeCall(address quote, uint256 strike, uint256 expiry, uint256 premium) external payable returns (uint256);
-    function writePut(address quote, uint256 size, uint256 strike, uint256 expiry, uint256 premium) external returns (uint256);
-    function buy(uint256 id) external;
+    function writeCall(address quote, uint256 strike, uint256 expiry, uint256 premium, bool okb) external payable returns (uint256);
+    function writePut(address quote, uint256 size, uint256 strike, uint256 expiry, uint256 premium, bool okb) external returns (uint256);
+    function buy(uint256 id) external payable;
     function exercise(uint256 id) external payable;
     function cancel(uint256 id) external;
     function reclaim(uint256 id) external;
@@ -131,16 +131,16 @@ contract Actor {
         IApprove(token).approve(address(layer), amount);
     }
 
-    function writeCall(address quote, uint256 strike, uint256 expiry, uint256 premium) external payable returns (uint256) {
-        return layer.writeCall{value: msg.value}(quote, strike, expiry, premium);
+    function writeCall(address quote, uint256 strike, uint256 expiry, uint256 premium, bool okb) external payable returns (uint256) {
+        return layer.writeCall{value: msg.value}(quote, strike, expiry, premium, okb);
     }
 
-    function writePut(address quote, uint256 size, uint256 strike, uint256 expiry, uint256 premium) external returns (uint256) {
-        return layer.writePut(quote, size, strike, expiry, premium);
+    function writePut(address quote, uint256 size, uint256 strike, uint256 expiry, uint256 premium, bool okb) external returns (uint256) {
+        return layer.writePut(quote, size, strike, expiry, premium, okb);
     }
 
-    function buy(uint256 id) external {
-        layer.buy(id);
+    function buy(uint256 id) external payable {
+        layer.buy{value: msg.value}(id);
     }
 
     function exercise(uint256 id) external payable {

@@ -1,8 +1,8 @@
 // The page. It reads prices and the book from the API, reads the chain itself for the checks,
 // and hands every transaction to the visitor's wallet. Nothing is signed or sent from a server.
-import { curve } from "./curve.js";
+import { panel } from "./chart.js";
 import { encode, refusal, toUnits, fromUnits, dollars as costOf, decodePair, toBig, ZERO } from "./core/codec.mjs";
-import { fair, roundStrike, expiryIn, breakeven } from "./core/pricing.mjs";
+import { fair, roundStrike, expiryIn, breakeven, chance } from "./core/pricing.mjs";
 import { RUNTIME_BYTES } from "./core/abi.mjs";
 import { keeperCall, decodeAccount, decodeBool, decodeCount, keeperRefusal } from "./core/keeper.mjs";
 import { KDOMAIN, KTOPICS, KRUNTIME_BYTES } from "./core/keeper-abi.mjs";
@@ -19,6 +19,10 @@ const same = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
 
 const money = (n, max = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, max) });
 const amount = (n, max = 4) => Number(n).toLocaleString("en-US", { maximumFractionDigits: max });
+const okbOf = (n) => { const v = Number(n); return v.toLocaleString("en-US", { maximumFractionDigits: v < 1 ? 5 : 4 }); };
+/** A premium, in the asset its writer named. */
+const prem = (o) => (o.premiumAsset === "OKB" ? okbOf(o.premium) + " OKB" : money(o.premium) + " " + o.premiumAsset);
+const premNum = (o, n) => (o.premiumAsset === "OKB" ? okbOf(n) : money(n));
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = (unix) => { const d = new Date(unix * 1000); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()]; };
 const clock = (unix) => { const d = new Date(unix * 1000); return day(unix) + " " + d.getUTCFullYear() + ", " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0") + " UTC"; };
@@ -28,7 +32,7 @@ function left(seconds) {
   return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : Math.max(m, 1) + "m";
 }
 
-const st = { cfg: null, spot: 0, vol: 0, spotSource: "", options: [], total: 0, filter: "all", picked: null, account: null, provider: null, chainOk: false, wallet: null, seen: new Set(), first: true };
+const st = { cfg: null, spot: 0, vol: 0, spotSource: "", candles: {}, candlesAt: {}, options: [], total: 0, filter: "all", picked: null, account: null, provider: null, chainOk: false, wallet: null, seen: new Set(), first: true };
 const form = { put: false, days: 7, edited: false };
 
 let toastTimer = 0;
@@ -239,9 +243,24 @@ async function allow(token, symbol, needed) {
 }
 
 // ---------------------------------------------------------------- hero
-let ticketCurve, writeCurve;
+let ticketChart, writeChart;
 
 function paintHero() {}
+
+// ---------------------------------------------------------------- the price history behind the charts
+const barFor = (days) => (days <= 2 ? "1H" : days <= 21 ? "4H" : "1D");
+/** The candles of a bar, asked once a minute at most. The last one follows the live price. */
+function candles(bar) {
+  const at = st.candlesAt[bar] || 0;
+  if (Date.now() - at > 60000) {
+    st.candlesAt[bar] = Date.now();
+    api("/candles?bar=" + bar).then((j) => { st.candles[bar] = j.candles; paintForm(); paintTicket(); }).catch(() => { st.candlesAt[bar] = Date.now() - 45000; });
+  }
+  const rows = st.candles[bar];
+  if (!rows || !rows.length || !st.spot) return rows || [];
+  const last = rows[rows.length - 1];
+  return [...rows.slice(0, -1), [last[0], last[1], Math.max(last[2], st.spot), Math.min(last[3], st.spot), st.spot]];
+}
 
 // ---------------------------------------------------------------- markets
 const view = (o) => ({ ...o, sizeN: Number(o.size), strikeN: Number(o.strike), premiumN: Number(o.premium) });
@@ -278,8 +297,8 @@ function paintRows() {
     b.innerHTML = `<span><span class="kind ${o.type}">${o.type === "put" ? "Put" : "Call"}</span><small>no. ${o.id}</small></span>`
       + `<span>${amount(o.size)} OKB</span><span>${money(o.strike)}</span>`
       + `<span>${day(o.expiry)}<small>${left(o.secondsLeft)}</small></span>`
-      + `<span>${money(o.premium)}<small>${esc(o.dollar.symbol)}</small></span>`
-      + `<span>${model ? money(model) : "·"}${diff === null ? "" : `<small class="${diff <= 0 ? "up" : "dn"}">${diff <= 0 ? "" : "+"}${Math.round(diff * 100)} %</small>`}</span>`;
+      + `<span>${premNum(o, o.premium)}<small>${esc(o.premiumAsset)}</small></span>`
+      + `<span>${model ? premNum(o, model) : "·"}${diff === null ? "" : `<small class="${diff <= 0 ? "up" : "dn"}">${diff <= 0 ? "" : "+"}${Math.round(diff * 100)} %</small>`}</span>`;
     b.onclick = () => { st.picked = o.id; paintRows(); paintTicket(); };
     box.append(b);
     st.seen.add(o.id);
@@ -287,33 +306,39 @@ function paintRows() {
   st.first = false;
 }
 
-const bendFor = (strike) => Math.min(0.8, Math.max(0.2, 0.5 + (strike / (st.spot || strike) - 1) / 0.8));
-
 function paintTicket() {
   const body = $("ticket-body");
   const o = st.options.find((x) => x.id === st.picked);
-  if (!o || !st.cfg.contract) { html(body, `<p class="hint">Pick an option on the left.</p>`); return; }
+  if (!o || !st.cfg.contract) {
+    html(body, `<p class="hint">Pick an option on the left.</p>`);
+    if (ticketChart) ticketChart.set({ strike: 0, even: null, expiry: 0, premiumUsd: 0, spot: st.spot, vol: st.vol, bar: "4H", candles: candles("4H") });
+    return;
+  }
   const v = view(o), sym = esc(o.dollar.symbol), mine = same(o.writer, st.account), gone = o.state !== "open";
-  if (ticketCurve) ticketCurve.set({ put: o.type === "put", bend: bendFor(v.strikeN) });
+  const inOkb = o.premiumAsset === "OKB", worth = inOkb ? (o.market && o.market.premiumUsd) || 0 : v.premiumN;
+  if (ticketChart) { const bar = barFor(o.secondsLeft / 86400); ticketChart.set({ put: o.type === "put", strike: v.strikeN, expiry: o.expiry, even: o.breakeven || null, size: v.sizeN, premiumUsd: worth, spot: st.spot, vol: st.vol, bar, candles: candles(bar) }); }
   const model = o.market && o.market.model;
   const useAt = o.type === "put" ? "below" : "above";
   html(body, `<h3>OKB ${o.type} at ${money(o.strike)}</h3>
 <p class="when">no. ${o.id} · until ${clock(o.expiry)} · ${left(o.secondsLeft)}</p>
 <dl>
 <div><dt>Size</dt><dd>${amount(o.size)} OKB</dd></div>
-<div><dt>You pay now</dt><dd>${money(o.premium)} ${sym}</dd></div>
+<div><dt>You pay now</dt><dd>${esc(prem(o))}${inOkb && worth ? ` <small>≈ $${money(worth)}</small>` : ""}</dd></div>
 <div><dt>To exercise, you send</dt><dd>${amount(o.exercise.holderSends.amount)} ${esc(o.exercise.holderSends.asset)}</dd></div>
 <div><dt>and you receive</dt><dd>${amount(o.exercise.holderReceives.amount)} ${esc(o.exercise.holderReceives.asset)}</dd></div>
-<div><dt>Even at</dt><dd>OKB ${money(o.breakeven)}</dd></div>
-${model ? `<div><dt>Model premium</dt><dd>${money(model)} ${sym}</dd></div>` : ""}
+${o.breakeven ? `<div><dt>Even at</dt><dd>OKB ${money(o.breakeven)}</dd></div>` : ""}
+${model ? `<div><dt>Model premium</dt><dd>${premNum(o, model)} ${esc(o.premiumAsset)}</dd></div>` : ""}
 </dl>
 <p class="say">Worth using if OKB is ${useAt} ${money(o.strike)} before it expires. If not, you let it expire and you are out the premium, nothing else.</p>
-<button class="bt p wide" id="buy-go" type="button" ${mine || gone ? "disabled" : ""}>${gone ? "No longer on offer" : mine ? "You wrote this one" : "Buy for " + money(o.premium) + " " + sym}</button>
+<button class="bt p wide" id="buy-go" type="button" ${mine || gone ? "disabled" : ""}>${gone ? "No longer on offer" : mine ? "You wrote this one" : "Buy for " + esc(prem(o))}</button>
 <p class="status" id="buy-status" role="status"></p>`);
   const go = $("buy-go");
   if (go && !go.onclick) go.onclick = async () => {
     const stat = $("buy-status");
-    const ok = await transact(stat, go, async () => [...(await allow(o.dollar.token, o.dollar.symbol, BigInt(o.raw.premium))), { to: st.cfg.contract, data: encode("buy", o.id), label: "Buy option no. " + o.id }]);
+    // a premium in OKB travels with the call itself; a premium in dollars needs the token's approval first
+    const ok = await transact(stat, go, async () => (inOkb
+      ? [{ to: st.cfg.contract, data: encode("buy", o.id), value: BigInt(o.raw.premium), label: "Buy option no. " + o.id }]
+      : [...(await allow(o.dollar.token, o.dollar.symbol, BigInt(o.raw.premium))), { to: st.cfg.contract, data: encode("buy", o.id), label: "Buy option no. " + o.id }]));
     if (ok) { body.__h = ""; done($("buy-status") || stat, "Bought. It is in your options below.", ok); toast("Option no. " + o.id + " is yours."); }
   };
 }
@@ -341,7 +366,7 @@ function paintChips() {
 
 function readForm() {
   const d = dollarOf();
-  const out = { put: form.put, days: form.days, dollar: d, errors: {} };
+  const out = { put: form.put, days: form.days, dollar: d, payOkb: $("pay").value === "okb", errors: {} };
   const num = (id, name, decimals) => {
     const raw = $(id).value.trim().replace(",", ".");
     if (!raw) { out.errors[id] = "Give " + name + "."; return NaN; }
@@ -363,12 +388,16 @@ function paintForm() {
     const years = (f.expiry - Date.now() / 1000) / (365 * 86400);
     model = fair({ spot: st.spot, strike: f.strike, years, vol: st.vol, put: f.put }).premium * f.size;
   }
-  const pin = $("premium");
-  if (!form.edited && model > 0 && document.activeElement !== pin) pin.value = Math.max(model, 0.01).toFixed(2);
-  let premium = NaN;
+  // the premium is asked in OKB or in the strike's dollar; `worth` is its value in dollars either way
+  const pin = $("premium"), inOkb = f.payOkb, unit = inOkb ? "OKB" : sym, places = inOkb ? 18 : f.dollar.decimals;
+  put($("pay").options[1], sym);
+  put($("dollar-what"), f.put ? "The dollars you lock, and the strike, are in" : "If exercised, the strike is paid to you in");
+  if (!form.edited && model > 0 && document.activeElement !== pin && (!inOkb || st.spot)) pin.value = inOkb ? Math.max(model / st.spot, 0.0001).toFixed(4) : Math.max(model, 0.01).toFixed(2);
+  let premium = NaN, worth = NaN;
   const raw = pin.value.trim().replace(",", ".");
-  if (raw) { try { const u = toUnits(raw, f.dollar.decimals); if (u <= 0n) throw 0; f.premiumUnits = u; premium = Number(raw); } catch { f.errors.premium = "The premium must be a number above zero, with at most " + f.dollar.decimals + " decimals."; } }
+  if (raw) { try { const u = toUnits(raw, places); if (u <= 0n) throw 0; f.premiumUnits = u; premium = Number(raw); worth = inOkb ? (st.spot ? premium * st.spot : NaN) : premium; } catch { f.errors.premium = "The premium must be a number above zero" + (inOkb ? "." : ", with at most " + places + " decimals."); } }
   else if (form.edited) f.errors.premium = "Give a premium.";
+  put($("premium-note"), Number.isNaN(premium) || !st.spot ? "" : inOkb ? "≈ $" + money(worth) + " at the OKB price now" : "≈ " + okbOf(premium / st.spot) + " OKB at the OKB price now");
 
   // what the wallet holds, when one is connected
   if (st.wallet && okInputs) {
@@ -392,16 +421,24 @@ function paintForm() {
   if (!okInputs) return f;
 
   const lockText = f.put ? money(f.size * f.strike) + " " + sym : amount(f.size) + " OKB";
+  const years = Math.max(f.expiry - Date.now() / 1000, 0) / (365 * 86400);
   put($("w-lock"), lockText);
-  put($("w-model"), model ? money(model) + " " + sym : "·");
-  put($("w-strike"), money(f.strike));
-  put($("w-premium"), Number.isNaN(premium) ? "·" : money(premium) + " " + sym);
-  if (!Number.isNaN(premium)) {
-    const per = premium / f.size, base = f.put ? f.size * f.strike : f.size * (st.spot || f.strike);
-    const pct = premium / base, days = Math.max((f.expiry - Date.now() / 1000) / 86400, 0.02);
-    put($("w-even"), "OKB " + money(breakeven(f.strike, per, f.put)));
-    put($("w-yield"), (pct * 100).toFixed(pct < 0.1 ? 2 : 1) + " % · " + Math.round(pct * (365 / days) * 100).toLocaleString("en-US") + " % a year");
-  } else { put($("w-even"), "·"); put($("w-yield"), "·"); }
+  put($("w-model"), !model ? "·" : inOkb && st.spot ? okbOf(model / st.spot) + " OKB" : money(model) + " " + sym);
+  put($("w-model-note"), model ? "Black-Scholes, " + Math.round(st.vol * 100) + " % volatility" : "");
+  put($("w-premium"), Number.isNaN(premium) ? "·" : (inOkb ? okbOf(premium) : money(premium)) + " " + unit);
+  put($("w-premium-usd"), Number.isNaN(worth) ? "" : inOkb ? "≈ $" + money(worth) + ", paid when it is bought" : "paid when it is bought");
+  let even = null;
+  if (!Number.isNaN(worth)) {
+    const per = worth / f.size, base = f.put ? f.size * f.strike : f.size * (st.spot || f.strike);
+    const pct = worth / base, days = Math.max((f.expiry - Date.now() / 1000) / 86400, 0.02);
+    even = breakeven(f.strike, per, f.put);
+    put($("w-even"), "$" + money(even));
+    put($("w-even-note"), st.spot ? (Math.abs(even / st.spot - 1) * 100).toFixed(1) + " % " + (even > st.spot ? "above" : "below") + " OKB now" : "");
+    put($("w-yield"), (pct * 100).toFixed(pct < 0.1 ? 2 : 1) + " %");
+    put($("w-yield-year"), Math.round(pct * (365 / days) * 100).toLocaleString("en-US") + " % a year at this pace");
+  } else { for (const id of ["w-even", "w-yield"]) put($(id), "·"); for (const id of ["w-even-note", "w-yield-year"]) put($(id), ""); }
+  const odds = st.spot && st.vol ? chance({ spot: st.spot, strike: f.strike, years, vol: st.vol, put: f.put }) : null;
+  put($("w-chance"), odds === null ? "·" : odds < 0.01 ? "under 1 %" : Math.round(odds * 100) + " %");
   const K = money(f.strike), total = money(f.size * f.strike), sz = amount(f.size);
   html($("w-out-a"), f.put
     ? `If OKB trades <b>below ${K}</b>, the holder may deliver ${sz} OKB and take your ${total} ${esc(sym)}. You end up holding OKB bought at ${K}.`
@@ -409,19 +446,8 @@ function paintForm() {
   html($("w-out-b"), f.put
     ? `If it stays <b>above</b> until ${day(f.expiry)}, you take your ${esc(sym)} back. The premium is yours either way.`
     : `If it stays <b>below</b> until ${day(f.expiry)}, you take your OKB back. The premium is yours either way.`);
-  if (writeCurve) { writeCurve.set({ put: f.put, bend: bendFor(f.strike) }); placeWrite(); }
+  if (writeChart) { const bar = barFor(form.days); writeChart.set({ put: f.put, strike: f.strike, expiry: f.expiry, even, size: f.size, premiumUsd: Number.isNaN(worth) ? 0 : worth, spot: st.spot, vol: st.vol, bar, candles: candles(bar) }); }
   return f;
-}
-
-function placeWrite() {
-  const a = writeCurve && writeCurve.anchors();
-  if (!a) return;
-  const p = $("wt-premium"), s = $("wt-strike");
-  const leftSide = !writeCurve.options.put;
-  p.style.left = (leftSide ? 22 : a.width - 150) + "px"; p.style.top = Math.max(a.flatY - 62, 12) + "px";
-  s.style.left = Math.min(Math.max(a.strike.x - 28, 16), a.width - 90) + "px"; s.style.top = Math.max(a.flatY - 62, 12) + "px";
-  // the two labels share a line: keep them apart
-  if (Math.abs(parseFloat(p.style.left) - parseFloat(s.style.left)) < 150) s.style.top = a.flatY + 30 + "px";
 }
 
 async function submitWrite(e) {
@@ -434,9 +460,9 @@ async function submitWrite(e) {
   const ok = await transact(stat, go, async () => {
     if (f.put) {
       const need = costOf(f.sizeUnits, f.strikeUnits);
-      return [...(await allow(d.address, d.symbol, need)), { to: c, data: encode("writePut", d.address, f.sizeUnits, f.strikeUnits, f.expiry, f.premiumUnits), label: "Write the put" }];
+      return [...(await allow(d.address, d.symbol, need)), { to: c, data: encode("writePut", d.address, f.sizeUnits, f.strikeUnits, f.expiry, f.premiumUnits, f.payOkb), label: "Write the put" }];
     }
-    return [{ to: c, data: encode("writeCall", d.address, f.strikeUnits, f.expiry, f.premiumUnits), value: f.sizeUnits, label: "Write the call" }];
+    return [{ to: c, data: encode("writeCall", d.address, f.strikeUnits, f.expiry, f.premiumUnits, f.payOkb), value: f.sizeUnits, label: "Write the call" }];
   });
   if (ok) { done(stat, "Written. It is on offer now, and in your options below.", ok); toast("Your " + (f.put ? "put" : "call") + " is on offer."); form.edited = false; }
 }
@@ -457,9 +483,9 @@ function card(o, role) {
     else { state = "expired"; text = "It expired without being used."; }
   } else {
     const lock = `${amount(o.collateral.amount)} ${esc(o.collateral.asset)}`;
-    if (o.state === "open") { state = "on offer"; text = `${lock} locked. Asking ${money(o.premium)} ${sym}.`; action = `<button class="bt s" data-act="cancel" data-id="${o.id}" type="button">Take it off the market</button>`; }
+    if (o.state === "open") { state = "on offer"; text = `${lock} locked. Asking ${esc(prem(o))}.`; action = `<button class="bt s" data-act="cancel" data-id="${o.id}" type="button">Take it off the market</button>`; }
     else if (o.state === "lapsed") { state = "not sold"; text = `Nobody bought it. ${lock} is waiting for you.`; action = `<button class="bt p" data-act="cancel" data-id="${o.id}" type="button">Take the collateral back</button>`; }
-    else if (o.state === "sold" && o.secondsLeft > 0) { state = "held · " + left(o.secondsLeft) + " left"; text = `You were paid ${money(o.premium)} ${sym}. ${lock} stays locked until ${day(o.expiry)} unless the holder exercises.`; }
+    else if (o.state === "sold" && o.secondsLeft > 0) { state = "held · " + left(o.secondsLeft) + " left"; text = `You were paid ${esc(prem(o))}. ${lock} stays locked until ${day(o.expiry)} unless the holder exercises.`; }
     else if (o.state === "sold") { state = "expired unused"; text = `You kept the premium. ${lock} is waiting for you.`; action = `<button class="bt p" data-act="reclaim" data-id="${o.id}" type="button">Take the collateral back</button>`; }
     else if (o.state === "exercised") { state = "exercised"; text = `The holder used it: you received ${sends} for your ${gets}, and kept the premium.`; }
     else if (o.state === "cancelled") { state = "withdrawn"; text = "You took it off the market. The collateral came back."; }
@@ -709,7 +735,7 @@ async function loadMarket() {
     st.spot = m.okb.usd; st.spotSource = m.okb.source; if (m.volatility30d) st.vol = m.volatility30d;
     paintHero(); paintFigs(); paintChips();
     if (!$("strike").value) $("strike").value = String(roundStrike(st.spot, form.put ? -0.08 : 0.08));
-    paintForm();
+    paintForm(); paintTicket();
   } catch { /* the last figures stay */ }
 }
 
@@ -746,8 +772,8 @@ async function start() {
   const sel = $("dollar");
   for (const d of c.dollars) { const o = document.createElement("option"); o.value = d.address; o.textContent = d.symbol; sel.append(o); }
 
-  if (c.contract) ticketCurve = curve($("ticket-curve"), { density: 2.2, intro: false, bend: 0.55 });
-  writeCurve = curve($("write-curve"), { side: "writer", density: 1.5, intro: false, bend: 0.62, onresize: placeWrite });
+  if (c.contract) ticketChart = panel($("ticket-chart"), { side: "buyer" });
+  writeChart = panel($("write-chart"), { side: "writer" });
 
   const scrolled = () => document.querySelector(".nav").classList.toggle("down", scrollY > 24);
   addEventListener("scroll", scrolled, { passive: true }); scrolled();
@@ -764,6 +790,7 @@ async function start() {
   $("premium").addEventListener("input", () => { form.edited = true; form.touched = { ...(form.touched || {}), premium: true }; paintForm(); });
   $("premium-reset").onclick = () => { form.edited = false; paintForm(); };
   $("dollar").onchange = () => paintForm();
+  $("pay").onchange = () => { form.edited = false; paintForm(); };
   $("form").addEventListener("submit", submitWrite);
   $("check-again").onclick = runChecks;
 

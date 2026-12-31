@@ -20,7 +20,7 @@ const home = await get("/");
 check("the page answers", home.status === 200 && /The first options layer on X(&nbsp;| )Layer/.test(home.text));
 check("the page names its own address", !home.text.includes("%%") && home.text.includes(site + "/assets/share.png"));
 check("no status labels on the page", !/not live|coming soon|not launched/i.test(home.text));
-for (const f of ["/style.css", "/app.js", "/curve.js", "/core/codec.mjs", "/core/pricing.mjs", "/core/abi.mjs", "/core/bytecode.mjs", "/assets/icon.png", "/assets/logo.png", "/assets/share.png", "/docs.html", "/llms.txt", "/source/"]) { const r = await fetch(site + f); check("served: " + f, r.status === 200, String(r.status)); await r.arrayBuffer(); }
+for (const f of ["/style.css", "/app.js", "/chart.js", "/core/codec.mjs", "/core/pricing.mjs", "/core/abi.mjs", "/core/bytecode.mjs", "/assets/icon.png", "/assets/logo.png", "/assets/share.png", "/docs.html", "/llms.txt", "/source/"]) { const r = await fetch(site + f); check("served: " + f, r.status === 200, String(r.status)); await r.arrayBuffer(); }
 const cfg = await get("/config.json");
 check("the page's settings name X Layer", cfg.json && cfg.json.chain.id === 196 && cfg.json.dollars.length === 2);
 const sol = await get("/source/chain/contracts/OptionsLayer.sol.txt");

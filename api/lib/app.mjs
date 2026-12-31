@@ -13,6 +13,7 @@ const fail = (status, code, message, extra) => send(status, { error: { code, mes
 const ROUTES = [
   ["GET", "/v1/health", "What runs, read at this instant: chain head, contract, price, book."],
   ["GET", "/v1/market", "OKB spot, its last month of daily closes and the yearly volatility they give."],
+  ["GET", "/v1/candles", "OKB price candles from OKX, oldest first. Query: bar (1H, 4H or 1D)."],
   ["GET", "/v1/quote", "A model premium. Query: type (call or put), strike, days or expiry, size, vol (optional)."],
   ["GET", "/v1/options", "Every option in the contract. Query: state, type, writer, holder."],
   ["GET", "/v1/options/{id}", "One option."],
@@ -59,7 +60,7 @@ export function createApp({ site, links = {}, chain, deployment = {}, market, bo
     };
     if (live) {
       const [all, cover, code, quotes] = await Promise.all([book.all().catch(() => null), book.cover().catch(() => null), book.bytecode().catch(() => null), book.quotes().catch(() => null)]);
-      out.contract = { ...contractFacts(), ...(code ? { codeBytes: code.bytes, codeMatchesSource: code.matches === undefined ? code.bytes === RUNTIME_BYTES : code.matches } : {}), owner: "none", fee: "none", upgradeable: false, priceFeed: "none: settled by delivery at the strike", ...(quotes ? { dollars: quotes.map((q) => ({ symbol: q.symbol, token: q.address })) } : {}) };
+      out.contract = { ...contractFacts(), ...(code ? { codeBytes: code.bytes, codeMatchesSource: code.matches === undefined ? code.bytes === RUNTIME_BYTES : code.matches } : {}), owner: "none", fee: "none", upgradeable: false, priceFeed: "none: settled by delivery at the strike", premium: "in OKB or in dollars, as the writer names it", ...(quotes ? { dollars: quotes.map((q) => ({ symbol: q.symbol, token: q.address })) } : {}) };
       if (all) {
         const count = (s) => all.options.filter((o) => o.state === s).length;
         out.book = { options: all.total, onOffer: all.options.filter((o) => o.state === "open" && o.expiry * 1000 > now()).length, held: count("sold"), exercised: count("exercised") };
@@ -99,7 +100,7 @@ export function createApp({ site, links = {}, chain, deployment = {}, market, bo
     return send(200, {
       type, size, strike, expiry, expiresAt: new Date(expiry * 1000).toISOString(), days: round((expiry - nowS) / 86400, 3),
       okbUsd: p.spot.usd, volatility: round(vol, 4), volatilitySource: q.get("vol") ? "given" : p.vol.source,
-      premiumPerOkb: round(f.premium, 4), premium: round(f.premium * size, 4), delta: round(f.delta, 3),
+      premiumPerOkb: round(f.premium, 4), premium: round(f.premium * size, 4), premiumInOkb: round((f.premium * size) / p.spot.usd, 6), delta: round(f.delta, 3),
       intrinsicPerOkb: round(f.intrinsic, 4), timeValuePerOkb: round(f.time, 4), breakeven: round(breakeven(strike, f.premium, type === "put"), 4),
       writerLocks: type === "put" ? { asset: "dollars", amount: round(size * strike, 6) } : { asset: "OKB", amount: size },
       model: "Black-Scholes, no rate, no yield. A starting point: the contract lets a writer ask any premium.",
@@ -166,6 +167,13 @@ export function createApp({ site, links = {}, chain, deployment = {}, market, bo
         const p = await prices();
         if (!p.spot) return fail(502, "no-price", "No price source answered.");
         return send(200, { okb: p.spot, ...(p.vol ? { volatility30d: round(p.vol.yearly, 4), history: { days: p.vol.days, closes: p.vol.closes, source: p.vol.source } } : {}) }, { "cache-control": "public, max-age=2" });
+      }
+      if (route === "/v1/candles") {
+        const bar = (query.get("bar") || "4H").toUpperCase();
+        if (!market.bars.includes(bar)) return fail(400, "bad-bar", "bar is one of " + market.bars.join(", ") + ".");
+        const c = await market.candles(bar).catch(() => null);
+        if (!c) return fail(502, "no-history", "The price history did not answer.");
+        return send(200, c, { "cache-control": "public, max-age=20" });
       }
       if (route === "/v1/quote") return await quote(query);
       const needs = /^\/v1\/(options|cover|wallet|contract|keeper)(\/|$)/.test(route);

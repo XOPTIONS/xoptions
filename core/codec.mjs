@@ -35,7 +35,7 @@ const words = (hex) => {
 export const toBig = (w) => BigInt("0x" + (strip(w) || "0"));
 export const toAddress = (w) => "0x" + strip(w).slice(-40);
 
-const FIELDS = 9;
+const FIELDS = 10;
 function option(ws, at, id) {
   return {
     id,
@@ -43,11 +43,12 @@ function option(ws, at, id) {
     holder: toAddress(ws[at + 1]),
     quote: toAddress(ws[at + 2]),
     put: toBig(ws[at + 3]) === 1n,
-    state: STATES[Number(toBig(ws[at + 4]))] || "none",
-    expiry: Number(toBig(ws[at + 5])),
-    size: toBig(ws[at + 6]),
-    strike: toBig(ws[at + 7]),
-    premium: toBig(ws[at + 8]),
+    okb: toBig(ws[at + 4]) === 1n, // the premium is in OKB
+    state: STATES[Number(toBig(ws[at + 5]))] || "none",
+    expiry: Number(toBig(ws[at + 6])),
+    size: toBig(ws[at + 7]),
+    strike: toBig(ws[at + 8]),
+    premium: toBig(ws[at + 9]),
   };
 }
 
@@ -99,7 +100,7 @@ const SAID = {
   TooEarly: "The collateral can be taken back only after the expiry.",
   NotYours: "This wallet is not the one that can do this.",
   OwnOption: "A writer cannot hold the option they wrote.",
-  WrongValue: "The OKB sent does not match what this action needs.",
+  WrongValue: "The OKB sent does not match what this action needs, to the last decimal.",
   TransferFailed: "A token transfer failed. Check the balance and the approval.",
   ShortTransfer: "The token delivered less than asked.",
   Reentered: "The contract is busy with another call.",

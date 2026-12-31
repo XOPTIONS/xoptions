@@ -9,6 +9,7 @@ pragma solidity 0.8.26;
 ///         A call:  the writer locks OKB. Until expiry the holder may pay the strike and take the OKB.
 ///         A put:   the writer locks dollars. Until expiry the holder may deliver OKB and take the dollars.
 ///         The premium goes from the buyer's wallet to the writer's wallet in the buying transaction.
+///         Its writer names it in OKB or in dollars.
 contract OptionsLayer {
     enum State {
         None,
@@ -24,11 +25,12 @@ contract OptionsLayer {
         address holder;
         address quote; // the dollar token of this option
         bool put;
+        bool okb; // the premium is in OKB (18 decimals) instead of the dollar token
         State state;
         uint64 expiry; // last second at which it can be bought or exercised
         uint128 size; // OKB, 18 decimals
         uint128 strike; // quote units for one whole OKB
-        uint128 premium; // quote units, for the whole option
+        uint128 premium; // for the whole option: OKB when `okb` is set, quote units otherwise
     }
 
     uint256 public constant MAX_TERM = 365 days;
@@ -49,7 +51,7 @@ contract OptionsLayer {
 
     uint256 private entered = 1;
 
-    event Written(uint256 indexed id, address indexed writer, bool put, address quote, uint256 size, uint256 strike, uint256 premium, uint256 expiry);
+    event Written(uint256 indexed id, address indexed writer, bool put, address quote, uint256 size, uint256 strike, uint256 premium, bool okb, uint256 expiry);
     event Bought(uint256 indexed id, address indexed holder, address indexed writer, uint256 premium);
     event Exercised(uint256 indexed id, address indexed holder, uint256 okb, uint256 dollars);
     event Cancelled(uint256 indexed id);
@@ -91,19 +93,21 @@ contract OptionsLayer {
     // ---------------------------------------------------------------- writing
 
     /// @notice Write a call. The OKB sent with the call is its size and stays locked here.
-    function writeCall(address quote, uint256 strike, uint256 expiry, uint256 premium) external payable lock returns (uint256 id) {
+    /// @param okb true to be paid the premium in OKB, false in the dollar token.
+    function writeCall(address quote, uint256 strike, uint256 expiry, uint256 premium, bool okb) external payable lock returns (uint256 id) {
         uint256 size = msg.value;
         _check(quote, size, strike, expiry, premium);
         obligations[address(0)] += size;
-        id = _add(msg.sender, quote, false, size, strike, expiry, premium);
+        id = _add(msg.sender, quote, false, okb, size, strike, expiry, premium);
     }
 
     /// @notice Write a put. The dollars the holder could claim (size times strike) are pulled and locked here.
-    function writePut(address quote, uint256 size, uint256 strike, uint256 expiry, uint256 premium) external lock returns (uint256 id) {
+    /// @param okb true to be paid the premium in OKB, false in the dollar token.
+    function writePut(address quote, uint256 size, uint256 strike, uint256 expiry, uint256 premium, bool okb) external lock returns (uint256 id) {
         _check(quote, size, strike, expiry, premium);
         uint256 dollars = cost(size, strike);
         obligations[quote] += dollars;
-        id = _add(msg.sender, quote, true, size, strike, expiry, premium);
+        id = _add(msg.sender, quote, true, okb, size, strike, expiry, premium);
         uint256 before = _balance(quote);
         if (!_pull(quote, msg.sender, address(this), dollars)) revert TransferFailed();
         if (_balance(quote) - before != dollars) revert ShortTransfer();
@@ -133,7 +137,8 @@ contract OptionsLayer {
     // ---------------------------------------------------------------- holding
 
     /// @notice Buy an option on offer. The premium moves from the buyer to the writer, in full.
-    function buy(uint256 id) external lock {
+    ///         A premium in OKB is sent with this call, to the wei. A premium in dollars is pulled.
+    function buy(uint256 id) external payable lock {
         Option storage o = _get(id);
         if (o.state != State.Open) revert WrongState();
         if (block.timestamp > o.expiry) revert TooLate();
@@ -141,7 +146,14 @@ contract OptionsLayer {
         o.state = State.Sold;
         o.holder = msg.sender;
         emit Bought(id, msg.sender, o.writer, o.premium);
-        if (!_pull(o.quote, msg.sender, o.writer, o.premium)) revert TransferFailed();
+        if (o.okb) {
+            if (msg.value != o.premium) revert WrongValue();
+            // pushed to the writer; kept here for them if their address refuses it, so a writer cannot block a sale
+            _payNative(o.writer, o.premium);
+        } else {
+            if (msg.value != 0) revert WrongValue();
+            if (!_pull(o.quote, msg.sender, o.writer, o.premium)) revert TransferFailed();
+        }
     }
 
     /// @notice Exercise, at any time until expiry.
@@ -241,10 +253,10 @@ contract OptionsLayer {
         if (expiry <= block.timestamp || expiry > block.timestamp + MAX_TERM) revert BadExpiry();
     }
 
-    function _add(address writer, address quote, bool put, uint256 size, uint256 strike, uint256 expiry, uint256 premium) private returns (uint256 id) {
+    function _add(address writer, address quote, bool put, bool okb, uint256 size, uint256 strike, uint256 expiry, uint256 premium) private returns (uint256 id) {
         id = book.length;
-        book.push(Option(writer, address(0), quote, put, State.Open, uint64(expiry), uint128(size), uint128(strike), uint128(premium)));
-        emit Written(id, writer, put, quote, size, strike, premium, expiry);
+        book.push(Option(writer, address(0), quote, put, okb, State.Open, uint64(expiry), uint128(size), uint128(strike), uint128(premium)));
+        emit Written(id, writer, put, quote, size, strike, premium, okb, expiry);
     }
 
     function _get(uint256 id) private view returns (Option storage o) {

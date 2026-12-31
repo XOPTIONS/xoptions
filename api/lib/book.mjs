@@ -94,9 +94,11 @@ export function describe(o, { quotes, spot, vol, nowMs }) {
   const q = quotes.find((x) => x.address.toLowerCase() === o.quote.toLowerCase()) || { address: o.quote, symbol: "USD", decimals: 6 };
   const size = Number(fromUnits(o.size, 18));
   const strike = Number(fromUnits(o.strike, q.decimals));
-  const premium = Number(fromUnits(o.premium, q.decimals));
+  const inOkb = Boolean(o.okb);
+  const premium = Number(fromUnits(o.premium, inOkb ? 18 : q.decimals));
   const left = o.expiry - Math.floor(nowMs / 1000);
-  const perOkb = size > 0 ? premium / size : 0;
+  // the premium for one OKB of size, in dollars: a premium named in OKB is worth what OKB is worth now
+  const perOkb = size > 0 ? (inOkb ? (spot > 0 ? (premium * spot) / size : NaN) : premium / size) : 0;
   const out = {
     id: o.id,
     type: o.put ? "put" : "call",
@@ -106,8 +108,9 @@ export function describe(o, { quotes, spot, vol, nowMs }) {
     dollar: { symbol: q.symbol, token: q.address, decimals: q.decimals },
     size: fromUnits(o.size, 18),
     strike: fromUnits(o.strike, q.decimals),
-    premium: fromUnits(o.premium, q.decimals),
-    premiumPerOkb: round(perOkb, 6),
+    premium: fromUnits(o.premium, inOkb ? 18 : q.decimals),
+    premiumAsset: inOkb ? "OKB" : q.symbol,
+    ...(Number.isNaN(perOkb) ? {} : { premiumUsdPerOkb: round(perOkb, 6) }),
     collateral: o.put ? { asset: q.symbol, amount: fromUnits(dollars(o.size, o.strike), q.decimals) } : { asset: "OKB", amount: fromUnits(o.size, 18) },
     exercise: o.put
       ? { holderSends: { asset: "OKB", amount: fromUnits(o.size, 18) }, holderReceives: { asset: q.symbol, amount: fromUnits(dollars(o.size, o.strike), q.decimals) } }
@@ -115,16 +118,18 @@ export function describe(o, { quotes, spot, vol, nowMs }) {
     expiry: o.expiry,
     expiresAt: new Date(o.expiry * 1000).toISOString(),
     secondsLeft: Math.max(left, 0),
-    breakeven: round(breakeven(strike, perOkb, o.put), 4),
+    ...(Number.isNaN(perOkb) ? {} : { breakeven: round(breakeven(strike, perOkb, o.put), 4) }),
     raw: { size: o.size.toString(), strike: o.strike.toString(), premium: o.premium.toString() },
   };
   if (spot > 0) {
     const inMoney = o.put ? spot < strike : spot > strike;
-    out.market = { okb: spot, moneyness: Math.abs(spot - strike) / spot < 0.005 ? "at the money" : inMoney ? "in the money" : "out of the money", intrinsicPerOkb: round(Math.max(o.put ? strike - spot : spot - strike, 0), 4) };
+    out.market = { okb: spot, ...(inOkb ? { premiumUsd: round(premium * spot, 4) } : {}), moneyness: Math.abs(spot - strike) / spot < 0.005 ? "at the money" : inMoney ? "in the money" : "out of the money", intrinsicPerOkb: round(Math.max(o.put ? strike - spot : spot - strike, 0), 4) };
     if (vol > 0 && left > 0) {
       const f = fair({ spot, strike, years: left / (365 * 86400), vol, put: o.put });
       out.market.modelPerOkb = round(f.premium, 4);
-      out.market.model = round(f.premium * size, 4);
+      // in the asset the premium is named in, so the two can be compared
+      out.market.model = inOkb ? round((f.premium * size) / spot, 6) : round(f.premium * size, 4);
+      out.market.modelUsd = round(f.premium * size, 4);
       out.market.delta = round(f.delta, 3);
     }
   }

@@ -29,4 +29,4 @@ export const KTOPICS = {
 };
 
 export const KDOMAIN = "0xfbb2377919928f685771635453c8d4e15bdeee35143dac62edaacf5989e6730b";
-export const KRUNTIME_BYTES = 3629;
+export const KRUNTIME_BYTES = 3648;

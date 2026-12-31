@@ -32,18 +32,18 @@
 <li>A call on 2 OKB locks 2 OKB.</li>
 <li>A put on 2 OKB at 80 locks 160 dollars.</li>
 </ul>
-<p>The buyer pays the premium once. It goes from the buyer's wallet to the writer's wallet in the same transaction: the contract never holds it. Until the expiry the holder may exercise at any moment. After the expiry the writer takes back whatever was not used.</p>
+<p>The buyer pays the premium once, in OKB or in dollars, whichever the writer named when writing the option. It goes from the buyer's wallet to the writer's wallet in the same transaction: the contract does not keep it. Until the expiry the holder may exercise at any moment. After the expiry the writer takes back whatever was not used.</p>
 <p>Settlement is by delivery. Exercising a call means paying the strike in dollars and receiving the OKB. Exercising a put means sending the OKB and receiving the dollars. Because the assets themselves change hands, the contract needs no price feed, and nobody can settle an option at a wrong price.</p>
 <p>The contract has no owner, no fee, no pause and no upgrade path. Nobody, including us, can move collateral except by the rules below. It accepts two dollar tokens, fixed when it was deployed: USD₮0 and USDT on X Layer.</p>
 <p id="where">What code X Layer holds for this contract is read from the chain by your own browser, in the <a href="./#checks">Check it yourself</a> section of the app.</p>
 
 <h2 id="functions">Functions</h2>
-<p>Amounts of OKB have 18 decimals. Strikes and premiums are in the dollar token's own units (6 decimals): a strike is dollars per 1 OKB, a premium is for the whole option.</p>
+<p>Amounts of OKB have 18 decimals. A strike is in the dollar token's own units (6 decimals), for 1 OKB. A premium is for the whole option: in OKB (18 decimals) when the option was written with <code>okb</code> set, in the dollar token's units otherwise.</p>
 <table>
 <tr><th>Function</th><th>Who</th><th>What it does</th></tr>
-<tr><td><code>writeCall(quote, strike, expiry, premium)</code></td><td>Writer</td><td>Locks the OKB sent with the call as collateral and puts the option on offer. The size is the OKB sent.</td></tr>
-<tr><td><code>writePut(quote, size, strike, expiry, premium)</code></td><td>Writer</td><td>Locks <code>size × strike</code> dollars (approve them first) and puts the option on offer.</td></tr>
-<tr><td><code>buy(id)</code></td><td>Buyer</td><td>Pays the premium to the writer and becomes the holder. Approve the premium first.</td></tr>
+<tr><td><code>writeCall(quote, strike, expiry, premium, okb)</code></td><td>Writer</td><td>Locks the OKB sent with the call as collateral and puts the option on offer. The size is the OKB sent.</td></tr>
+<tr><td><code>writePut(quote, size, strike, expiry, premium, okb)</code></td><td>Writer</td><td>Locks <code>size × strike</code> dollars (approve them first) and puts the option on offer.</td></tr>
+<tr><td><code>buy(id)</code></td><td>Buyer</td><td>Pays the premium to the writer and becomes the holder. A premium in OKB is sent with the call, to the wei; a premium in dollars is approved first.</td></tr>
 <tr><td><code>exercise(id)</code></td><td>Holder</td><td>Before expiry. Call: pays <code>size × strike</code> dollars to the writer, receives the OKB. Put: sends the OKB, receives the dollars.</td></tr>
 <tr><td><code>cancel(id)</code></td><td>Writer</td><td>Takes an unsold option off the market, at any time, and returns the collateral.</td></tr>
 <tr><td><code>reclaim(id)</code></td><td>Writer</td><td>After expiry, returns the collateral of an option that was sold and not exercised.</td></tr>
@@ -96,6 +96,7 @@
 <tr><th>Route</th><th>What it returns</th></tr>
 <tr><td><code>GET /v1/health</code></td><td>What runs at this instant: chain head, contract, book, collateral, OKB price.</td></tr>
 <tr><td><code>GET /v1/market</code></td><td>OKB spot, its last month of daily closes and the yearly volatility they give.</td></tr>
+<tr><td><code>GET /v1/candles</code></td><td>OKB price candles from OKX, oldest first, as the chart draws them. Query: <code>bar</code> (1H, 4H or 1D).</td></tr>
 <tr><td><code>GET /v1/quote</code></td><td>A model premium. Query: <code>type</code> (call or put), <code>strike</code>, <code>days</code> or <code>expiry</code>, <code>size</code>, <code>vol</code> (optional).</td></tr>
 <tr><td><code>GET /v1/options</code></td><td>Every option in the contract. Filters: <code>state</code>, <code>type</code>, <code>writer</code>, <code>holder</code>.</td></tr>
 <tr><td><code>GET /v1/options/{id}</code></td><td>One option: terms, collateral, what exercising sends and receives, the model's view.</td></tr>

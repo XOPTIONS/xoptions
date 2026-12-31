@@ -7,6 +7,7 @@ interface ILayer {
         address holder;
         address quote;
         bool put;
+        bool okb;
         uint8 state;
         uint64 expiry;
         uint128 size;

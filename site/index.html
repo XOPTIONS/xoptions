@@ -19,7 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@200;300;400;500&family=Martian+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.add("js")</script>
-<link rel="modulepreload" href="curve.js">
+<link rel="modulepreload" href="chart.js">
 <link rel="modulepreload" href="app.js">
 </head>
 <body>
@@ -47,7 +47,7 @@
 <section class="hero" aria-labelledby="title">
   <div class="hero-text">
     <h1 id="title">The first options layer on&nbsp;X&nbsp;Layer.</h1>
-    <p class="lead">Write calls and puts on OKB, fully collateralized in one contract. The premium reaches the writer in USDT the moment a buyer takes the option. Settled on X Layer.</p>
+    <p class="lead">Write calls and puts on OKB, fully collateralized in one contract. The premium reaches the writer in OKB the moment a buyer takes the option. Settled on X Layer.</p>
     <div class="cta">
       <a class="bt p" id="cta-buy" href="#write">Buy an option</a>
       <a class="bt s" href="#write">Write an option</a>
@@ -83,7 +83,7 @@
       <p class="empty" id="rows-empty" hidden>Nothing is on offer right now. <a href="#write">Write the first option.</a></p>
     </div>
     <aside class="ticket" id="ticket" aria-live="polite">
-      <canvas id="ticket-curve" aria-hidden="true"></canvas>
+      <div id="ticket-chart" class="compact"></div>
       <div class="ticket-body" id="ticket-body">
         <p class="hint">Pick an option on the left.</p>
       </div>
@@ -106,9 +106,10 @@
         <span class="in"><input id="size" inputmode="decimal" value="1" spellcheck="false" aria-describedby="size-err"><em>OKB</em></span>
         <small class="err" id="size-err"></small></label>
       <label class="fld"><span>Strike <i id="strike-note"></i></span>
-        <span class="in"><input id="strike" inputmode="decimal" spellcheck="false" aria-describedby="strike-err"><em>USD per OKB</em></span>
+        <span class="in"><input id="strike" inputmode="decimal" spellcheck="false" aria-describedby="strike-err"><em>$ per OKB</em></span>
         <small class="err" id="strike-err"></small></label>
       <div class="chips" id="strike-chips" aria-label="Strike shortcuts"></div>
+      <label class="mini"><span id="dollar-what">If exercised, the strike is paid in</span> <select id="dollar" aria-label="Dollar token of the strike"></select></label>
       <div class="fld"><span>Expires <i id="expiry-note"></i></span>
         <div class="chips" id="expiry-chips" role="radiogroup" aria-label="Expiry">
           <button type="button" role="radio" aria-checked="false" data-days="1">1 day</button>
@@ -118,22 +119,21 @@
           <button type="button" role="radio" aria-checked="false" data-days="30">30 days</button>
         </div></div>
       <label class="fld"><span>Premium you ask <i><button type="button" class="lnk" id="premium-reset">use the model</button></i></span>
-        <span class="in"><input id="premium" inputmode="decimal" spellcheck="false" aria-describedby="premium-err"><em><select id="dollar" aria-label="Paid in"></select></em></span>
+        <span class="in"><input id="premium" inputmode="decimal" spellcheck="false" aria-describedby="premium-err"><em><select id="pay" aria-label="Premium paid in"><option value="okb">OKB</option><option value="usd">dollars</option></select></em></span>
+        <small class="note" id="premium-note"></small>
         <small class="err" id="premium-err"></small></label>
       <button class="bt p wide" id="write-go" type="submit">Write this call</button>
       <p class="status" id="write-status" role="status"></p>
     </form>
     <div class="view">
-      <canvas id="write-curve" aria-hidden="true"></canvas>
-      <div class="view-tags">
-        <span class="tag" id="wt-premium">You receive<b id="w-premium">·</b></span>
-        <span class="tag hot" id="wt-strike">Strike<b id="w-strike">·</b></span>
-      </div>
+      <div id="write-chart"></div>
       <dl class="facts">
         <div><dt>You lock</dt><dd id="w-lock">·</dd></div>
-        <div><dt>Model premium</dt><dd id="w-model">·</dd></div>
-        <div><dt>Buyer is even at</dt><dd id="w-even">·</dd></div>
-        <div><dt>Premium over collateral</dt><dd id="w-yield">·</dd></div>
+        <div><dt>You receive</dt><dd id="w-premium">·</dd><small id="w-premium-usd"></small></div>
+        <div><dt>Model premium</dt><dd id="w-model">·</dd><small id="w-model-note"></small></div>
+        <div><dt>Buyer is even at</dt><dd id="w-even">·</dd><small id="w-even-note"></small></div>
+        <div><dt>Premium over collateral</dt><dd id="w-yield">·</dd><small id="w-yield-year"></small></div>
+        <div><dt>Chance it is exercised</dt><dd id="w-chance">·</dd><small>model, from 30-day volatility</small></div>
       </dl>
       <div class="outcomes">
         <p id="w-out-a"></p>
@@ -197,7 +197,7 @@
   </div>
   <ol class="steps">
     <li><span>01</span><h3>Lock</h3><p>The writer locks what the option promises: OKB for a call, dollars for a put. The whole amount, from the first second.</p></li>
-    <li><span>02</span><h3>Buy</h3><p>A buyer pays the premium. It goes from their wallet to the writer's wallet in that same transaction.</p></li>
+    <li><span>02</span><h3>Buy</h3><p>A buyer pays the premium, in OKB or in dollars as the writer asked. It goes from their wallet to the writer's wallet in that same transaction.</p></li>
     <li><span>03</span><h3>Exercise</h3><p>Until expiry the holder may use it: pay the strike and take the OKB, or deliver OKB and take the dollars.</p></li>
     <li><span>04</span><h3>Expire</h3><p>If nobody exercised, the writer takes the collateral back after expiry and keeps the premium.</p></li>
   </ol>

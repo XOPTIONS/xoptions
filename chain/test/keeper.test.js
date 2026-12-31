@@ -29,7 +29,7 @@ describe("QuantumKeeper", function () {
   // a call, written by `writer` and bought by `buyer`: option number `id`
   async function held(by = buyer) {
     const id = await layer.count();
-    await layer.connect(writer).writeCall(usd.target, USD(100), (await time.latest()) + 7 * DAY, USD(2), { value: OKB(1) });
+    await layer.connect(writer).writeCall(usd.target, USD(100), (await time.latest()) + 7 * DAY, USD(2), false, { value: OKB(1) });
     await layer.connect(by).buy(id);
     return id;
   }
@@ -94,7 +94,7 @@ describe("QuantumKeeper", function () {
     await expect(keeper.connect(writer).expect(id, acc)).to.be.revertedWithCustomError(keeper, "NotTheHolder");
     await expect(keeper.connect(buyer).expect(id, 9)).to.be.revertedWithCustomError(keeper, "NoSuchAccount");
     const open = await layer.count();
-    await layer.connect(writer).writeCall(usd.target, USD(100), (await time.latest()) + 7 * DAY, USD(2), { value: OKB(1) });
+    await layer.connect(writer).writeCall(usd.target, USD(100), (await time.latest()) + 7 * DAY, USD(2), false, { value: OKB(1) });
     await expect(keeper.connect(writer).expect(open, acc)).to.be.revertedWithCustomError(keeper, "NotHeld");
     await expect(keeper.connect(buyer).expect(id, acc)).to.emit(keeper, "Expected").withArgs(id, acc, buyer.address);
     expect((await keeper.guard(id))[0]).to.equal(false); // expected, not handed yet
