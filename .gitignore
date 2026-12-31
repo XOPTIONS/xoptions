@@ -10,3 +10,5 @@ chain/dev.json
 .env*
 chain/package-lock.json
 launch/
+# the film behind the title is large: it is published with the site, not kept here
+site/assets/sea-*.mp4
